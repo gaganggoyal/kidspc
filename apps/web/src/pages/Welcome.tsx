@@ -66,7 +66,7 @@ export function Welcome({
   // eight things is not a choice, it is a wall. Colour Echo is second because
   // it is the one game a five-year-old can play on the first try with nothing
   // but the remote -- the arrows are the colours.
-  const preferred = ['paint', 'echo', 'blocks', 'typing', 'numbers', 'snake', 'writer', 'code'];
+  const preferred = ['numbers', 'echo', 'blocks', 'typing', 'paint', 'snake', 'writer', 'code'];
   const picks = home.apps
     .slice()
     .sort((a, b) => {

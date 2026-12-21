@@ -87,7 +87,13 @@ export function Launcher() {
         body: { appId, deviceKind: 'tv' },
       });
       // Local activities are a route in this app; hosted ones are a stream.
-      navigate(session.localRoute ?? `/kid/session/${session.id}`);
+      if (appId && session.delivery === 'local' && session.autoLaunchAppId !== appId) {
+        setError('Please choose your activity again.');
+        return;
+      }
+      navigate(session.localRoute ?? `/kid/session/${session.id}`, {
+        state: { sessionId: session.id },
+      });
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.userMessage : 'Could not start.');
       void load();
@@ -189,7 +195,7 @@ export function Launcher() {
 
         {home.summariesEnabled && (
           <div className="notice small">
-            A grown-up can see a summary of what you do in each session.
+            A grown-up can see your last activity, minutes, progress and why play ended.
           </div>
         )}
 
@@ -295,7 +301,10 @@ export function Launcher() {
                             big computer
                           </span>
                         ) : bests[app.id] ? (
-                          <span className="tile-badge best" title={METRIC_LABEL[bests[app.id]!.metric]}>
+                          <span
+                            className="tile-badge best"
+                            title={METRIC_LABEL[bests[app.id]!.metric]}
+                          >
                             🏆 {formatMetric(bests[app.id]!.metric, bests[app.id]!.best)}
                           </span>
                         ) : null
@@ -347,9 +356,7 @@ function SurpriseButton({
  */
 function TimeRing({ time }: { time: HomeDto['time'] }) {
   const left =
-    time.dailyMinutes > 0
-      ? Math.max(0, Math.min(1, time.remainingMinutes / time.dailyMinutes))
-      : 0;
+    time.dailyMinutes > 0 ? Math.max(0, Math.min(1, time.remainingMinutes / time.dailyMinutes)) : 0;
   const state = time.remainingMinutes === 0 ? 'out' : time.remainingMinutes <= 10 ? 'low' : '';
   const r = 26;
   const around = 2 * Math.PI * r;

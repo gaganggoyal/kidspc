@@ -51,6 +51,7 @@ export function onTokenChange(fn: () => void): () => void {
 }
 
 interface RequestOptions {
+  approval?: string;
   method?: string;
   body?: unknown;
   as?: 'guardian' | 'child' | 'none';
@@ -62,6 +63,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   const { method = 'GET', body, as = 'guardian' } = options;
 
   const headers: Record<string, string> = {};
+  if (options.approval) headers['x-adult-approval'] = options.approval;
   if (body !== undefined) headers['content-type'] = 'application/json';
   const token = as === 'child' ? tokens.child : as === 'guardian' ? tokens.guardian : null;
   if (token) headers.authorization = `Bearer ${token}`;
@@ -156,9 +158,13 @@ export interface ChildDto {
 }
 
 export interface HouseholdDto {
+  verification: 'dev_mock' | null;
   guardian: GuardianDto;
   children: ChildDto[];
-  bands: Record<string, { id: string; label: string; minAge: number; maxAge: number; blurb: string }>;
+  bands: Record<
+    string,
+    { id: string; label: string; minAge: number; maxAge: number; blurb: string }
+  >;
 }
 
 export type Delivery = 'local' | 'hosted';
@@ -169,6 +175,10 @@ export interface SessionDto {
   state: string;
   delivery: Delivery;
   deadline: string;
+  householdId: string;
+  idleTimeoutMinutes: number;
+  idleDeadline: string;
+  endReason: string | null;
   grantedMinutes: number;
   remainingMinutes: number;
   autoLaunchAppId: string | null;

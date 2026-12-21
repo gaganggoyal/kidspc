@@ -1,3 +1,4 @@
+import { later, cancel, paused } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { sfx } from '../sfx';
@@ -189,14 +190,15 @@ export function BricksGame({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     if (!banner) return;
-    const timer = setTimeout(() => setBanner(null), 1400);
-    return () => clearTimeout(timer);
+    const timer = later(() => setBanner(null), 1400);
+    return () => cancel(timer);
   }, [banner]);
 
   // ---- the keys, held ------------------------------------------------------
   useEffect(() => {
     if (phase !== 'playing') return;
     const set = (event: KeyboardEvent, down: boolean) => {
+      if (paused()) return;
       const side =
         event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A'
           ? 'left'
@@ -256,6 +258,11 @@ export function BricksGame({ activity }: { activity: ActivityApi }) {
     };
 
     const tick = (now: number) => {
+      if (paused()) {
+        held.current = { left: false, right: false };
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       // Capped, so a frame that arrives late -- a television busy elsewhere --
       // is a short stutter rather than a ball that jumps through a wall. The
       // cap is loose enough that a set managing 20 frames a second still

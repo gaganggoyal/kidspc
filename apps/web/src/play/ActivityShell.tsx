@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { findApp } from '@kidpc/shared';
-import { ApiError, type SessionDto, api } from '../api';
+import { api } from '../api';
 import { useSessionClock } from '../session';
 import { useAutoFocusFirst, useBackKey, useSpatialNavigation } from '../tv';
 import { SoundToggle } from './kit';
@@ -16,6 +16,7 @@ export type ProgressMetric =
   | 'minutes_practised';
 
 export interface ActivityApi {
+  owner?: string;
   /**
    * Report a result. Numbers only, by design -- a child's own words, drawings
    * and code stay on their device and are never sent anywhere.
@@ -24,8 +25,6 @@ export interface ActivityApi {
   /** Personal best for a metric, if the server has one. */
   best: (metric: ProgressMetric) => number | null;
 }
-
-const HEARTBEAT_MS = 30_000;
 
 /**
  * The frame every local activity runs inside.
@@ -45,42 +44,11 @@ export function ActivityShell({
   children: (api: ActivityApi) => React.ReactNode;
 }) {
   const navigate = useNavigate();
-  const [session, setSession] = useState<SessionDto | null>(null);
-  const { remaining, sync } = useSessionClock();
-  const [error, setError] = useState<string | null>(null);
-  const [ending, setEnding] = useState<string | null>(null);
+  const { state } = useLocation();
+  const { session, remaining, warning, ending } = useSessionClock(appId, state?.sessionId);
   const bests = useRef<Map<string, number>>(new Map());
 
   const leave = useCallback(() => navigate('/kid'), [navigate]);
-
-  // ---- session -------------------------------------------------------------
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        // Reuse a running session rather than starting a second one: a child
-        // switching between activities should not spend two leases.
-        const current = await api<SessionDto | null>('/sessions/current', { as: 'child' });
-        const live =
-          current && current.state !== 'terminated'
-            ? current
-            : await api<SessionDto>('/sessions', {
-                method: 'POST',
-                as: 'child',
-                body: { appId, deviceKind: 'tv' },
-              });
-        if (cancelled) return;
-        setSession(live);
-        sync(live.remainingMinutes);
-      } catch (cause) {
-        if (cancelled) return;
-        setError(cause instanceof ApiError ? cause.userMessage : 'Could not start.');
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [appId, sync]);
 
   useEffect(() => {
     void api<{ progress: Array<{ appId: string; metric: string; best: number }> }>('/progress', {
@@ -96,32 +64,6 @@ export function ActivityShell({
         // a child from playing.
       });
   }, [appId]);
-
-  useEffect(() => {
-    if (!session) return;
-    let stopped = false;
-    const beat = async () => {
-      if (stopped) return;
-      try {
-        const view = await api<SessionDto>(`/sessions/${session.id}/heartbeat`, {
-          method: 'POST',
-          as: 'child',
-        });
-        sync(view.remainingMinutes);
-        if (view.state === 'terminated') {
-          stopped = true;
-          setEnding("That's all your time for today.");
-        }
-      } catch {
-        // A dropped beat is usually a blip; the next one catches up.
-      }
-    };
-    const timer = setInterval(() => void beat(), HEARTBEAT_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [session, sync]);
 
   useBackKey(leave);
 
@@ -150,7 +92,6 @@ export function ActivityShell({
    */
   useAutoFocusFirst([appId]);
 
-
   /*
    * One object for the life of the mount.
    *
@@ -162,6 +103,7 @@ export function ActivityShell({
    */
   const activityApi = useMemo<ActivityApi>(
     () => ({
+      owner: session ? session.householdId + '.' + session.childId : undefined,
       report: (metric, value) => {
         const previous = bests.current.get(metric);
         if (previous === undefined || value > previous) bests.current.set(metric, value);
@@ -175,21 +117,8 @@ export function ActivityShell({
       },
       best: (metric) => bests.current.get(metric) ?? null,
     }),
-    [appId],
+    [appId, session],
   );
-
-  if (error) {
-    return (
-      <div className="tv">
-        <div className="page stack">
-          <div className="notice bad">{error}</div>
-          <button className="primary" onClick={leave}>
-            Back to my apps
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   const low = remaining !== null && remaining <= 5;
 
@@ -205,9 +134,24 @@ export function ActivityShell({
           </span>
           {title}
         </h1>
-        <SoundToggle />
+        {!ending && <SoundToggle />}
+        {!ending && warning && (
+          <button
+            autoFocus
+            aria-live="polite"
+            onClick={() => document.querySelector<HTMLElement>('[data-focus-root] button')?.focus()}
+          >
+            Still here? Press OK to keep playing
+          </button>
+        )}
         <span className={`clock ${low ? 'low' : ''}`} aria-live="polite">
-          {remaining === null ? '…' : remaining === 0 ? 'Time is up' : `${remaining} min left`}
+          {ending
+            ? 'Finished'
+            : remaining === null
+              ? '…'
+              : remaining === 0
+                ? 'Time is up'
+                : `${remaining} min left`}
         </span>
       </header>
 

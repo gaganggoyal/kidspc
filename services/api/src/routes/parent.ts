@@ -53,7 +53,12 @@ import {
   newRefreshToken,
   signAccessToken,
 } from '../auth/tokens.js';
-import { ConsentUnavailableError, digestProof, newConsentNonce } from '../consent/verifier.js';
+import {
+  ConsentUnavailableError,
+  profileVerification,
+  digestProof,
+  newConsentNonce,
+} from '../consent/verifier.js';
 
 const REFRESH_COOKIE = 'kidpc_rt';
 
@@ -186,10 +191,49 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
     return { challenge: match, guardian };
   };
 
+  // Short-lived, single-use approval. A shared device's refresh cookie
+  // alone must never authorize a policy change, export or erasure.
+  const approvals = new Map<string, { guardian: string; until: number }>();
+  app.post('/auth/adult', limit(config, 20, '15 minutes'), async (req) => {
+    const guardianId = requireGuardian(req);
+    const row = await repos.guardians.byId(guardianId);
+    if (!row) throw errors.notFound('Guardian');
+    const body = req.body as { password?: string; code?: string; action?: boolean };
+    let ok = false;
+    if (
+      typeof body?.password === 'string' &&
+      body.password.length <= 256 &&
+      hasPassword(row.passwordHash)
+    ) {
+      ok = await verifySecret(body.password, row.passwordHash);
+    } else if (typeof body?.code === 'string' && /^\d{6}$/.test(body.code)) {
+      const match = await redeem({ email: row.email, code: body.code }, ['sign_in']);
+      if (match && match.guardian.id === guardianId) {
+        await repos.emailChallenges.consume(match.challenge.id, ctx.now());
+        ok = true;
+      }
+    }
+    if (!ok) throw errors.forbidden('Adult confirmation required');
+    if (body.action !== true) return { ok: true };
+    const now = ctx.now().getTime();
+    for (const [id, value] of approvals) if (value.until <= now) approvals.delete(id);
+    const { token, hash } = newRefreshToken();
+    approvals.set(hash, { guardian: guardianId, until: now + 30000 });
+    return { approval: token };
+  });
+  function confirmAdult(guardian: string, token: unknown) {
+    const hash = typeof token === 'string' ? hashRefreshToken(token) : '';
+    const approval = approvals.get(hash);
+    approvals.delete(hash);
+    if (!approval || approval.guardian !== guardian || approval.until <= ctx.now().getTime())
+      throw errors.forbidden('Fresh adult confirmation required');
+  }
+
   /** A refresh cookie and an access token: what "signed in" is made of. */
   const signIn = async (
     reply: FastifyReply,
     guardian: { id: string; email: string; displayName: string; timezone: string; createdAt: Date },
+    firstPassword = false,
   ) => {
     const { token, hash } = newRefreshToken();
     await repos.refreshTokens.issue(guardian.id, hash, config.REFRESH_TOKEN_TTL_DAYS);
@@ -210,7 +254,11 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
         timezone: guardian.timezone,
         createdAt: guardian.createdAt,
       },
-      accessToken: await signAccessToken(config, { kind: 'guardian', guardianId: guardian.id }),
+      accessToken: await signAccessToken(config, {
+        kind: 'guardian',
+        guardianId: guardian.id,
+        firstPassword,
+      }),
     };
   };
 
@@ -316,7 +364,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
     await confirmAddress(guardian);
 
     return {
-      ...(await signIn(reply, guardian)),
+      ...(await signIn(reply, guardian, !hasPassword(guardian.passwordHash))),
       firstTime,
       needsPassword: !hasPassword(guardian.passwordHash),
     };
@@ -368,6 +416,9 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
         'This account already has a password. To change it, use "Forgot your password?" on the sign-in page.',
       );
     }
+    // A refresh cookie on a shared TV is not proof of control of the inbox.
+    if (req.principal?.kind !== 'guardian' || !req.principal.firstPassword)
+      throw errors.forbidden('Sign in with a new email code to choose a password.');
     await repos.guardians.setPassword(row.id, await hashSecret(input.password));
     return { ok: true };
   });
@@ -652,6 +703,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
         timezone: guardian.timezone,
         createdAt: guardian.createdAt,
       },
+      verification: profileVerification(ctx.consent),
       children: kids,
       bands: AGE_BAND_SPECS,
     };
@@ -659,6 +711,12 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
 
   app.post('/children', async (req, reply) => {
     const guardianId = requireGuardian(req);
+    if (!profileVerification(ctx.consent))
+      throw errors.conflict(
+        'consent_unavailable',
+        'Verification unavailable',
+        'Child profiles await parent verification.',
+      );
     const input = createChildInput.parse(req.body);
 
     const band = ageBandForBirth(
@@ -718,6 +776,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
 
   app.post('/children/:id/archive', async (req) => {
     const guardianId = requireGuardian(req);
+    confirmAdult(guardianId, req.headers['x-adult-approval']);
     const { id } = req.params as { id: string };
     const { child } = await loadChildForGuardian(ctx, guardianId, id);
 
@@ -752,6 +811,8 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
     const { child, band } = await loadChildForGuardian(ctx, guardianId, id);
     const input = resetChildInput.parse(req.body);
 
+    let stoppedId: string | null = null;
+    if (input.scope !== 'session') confirmAdult(guardianId, req.headers['x-adult-approval']);
     switch (input.scope) {
       case 'limits': {
         // Back to the conservative defaults for the child's *current* age, not
@@ -770,7 +831,10 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
       }
       case 'session': {
         const live = await repos.sessions.liveForChild(child.id);
-        if (live) await ctx.manager.endById(live.id, 'parent_ended');
+        if (live) {
+          stoppedId = live.id;
+          await ctx.manager.endById(live.id, 'parent_ended');
+        }
         break;
       }
     }
@@ -783,7 +847,19 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
       subjectId: child.id,
       meta: { reset: input.scope },
     });
-    return { ok: true, scope: input.scope };
+    return { ok: true, scope: input.scope, stoppedId };
+  });
+
+  app.get('/stops/:id', async (req) => {
+    const guardianId = requireGuardian(req);
+    const { id } = req.params as { id: string };
+    const session = await repos.sessions.byId(id);
+    if (!session || session.guardianId !== guardianId) throw errors.notFound('Session');
+    return {
+      acknowledged: (await repos.audit.forSubject('session', id)).some(
+        (e) => e.action === 'session.acknowledged',
+      ),
+    };
   });
 
   // -------------------------------------------------------------------------
@@ -792,6 +868,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
 
   app.put('/children/:id/policy', async (req) => {
     const guardianId = requireGuardian(req);
+    confirmAdult(guardianId, req.headers['x-adult-approval']);
     const { id } = req.params as { id: string };
     const { child, band } = await loadChildForGuardian(ctx, guardianId, id);
     const input = policyInput.parse(req.body);
@@ -826,14 +903,15 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
     const { child } = await loadChildForGuardian(ctx, guardianId, id);
     const guardian = await repos.guardians.byId(guardianId);
 
+    const details = (await repos.policies.forChild(child.id))?.sessionSummaries;
     const [history, recent] = await Promise.all([
       repos.usage.history(child.id, ctx.now(), guardian!.timezone),
-      repos.sessions.recentFor(child.id, 10),
+      details ? repos.sessions.recentFor(child.id, 10) : [],
     ]);
 
     return {
       history,
-      progress: await repos.progress.forChild(child.id),
+      progress: details ? await repos.progress.forChild(child.id) : [],
       sessions: recent.map((s) => ({
         id: s.id,
         startedAt: s.readyAt ?? s.createdAt,
@@ -860,7 +938,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
     // state as "unsupported method: unavailable", which reads like a client
     // bug. 409 rather than 503 deliberately: this is a settled configuration,
     // not an outage, and it should not page anyone at three in the morning.
-    if (ctx.consent.method === 'unavailable') {
+    if (!profileVerification(ctx.consent)) {
       throw errors.conflict(
         'consent_unavailable',
         'No parental-consent verifier is configured',
@@ -961,6 +1039,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
 
   app.post('/children/:id/consent/revoke', async (req) => {
     const guardianId = requireGuardian(req);
+    confirmAdult(guardianId, req.headers['x-adult-approval']);
     const { id } = req.params as { id: string };
     const { child } = await loadChildForGuardian(ctx, guardianId, id);
 
@@ -984,6 +1063,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
 
   app.get('/privacy/export', async (req) => {
     const guardianId = requireGuardian(req);
+    confirmAdult(guardianId, req.headers['x-adult-approval']);
     const guardian = await repos.guardians.byId(guardianId);
     if (!guardian) throw errors.unauthorized('Guardian no longer exists');
 
@@ -1026,6 +1106,7 @@ export async function registerParentRoutes(app: FastifyInstance, ctx: AppContext
 
   app.post('/privacy/erase', async (req) => {
     const guardianId = requireGuardian(req);
+    confirmAdult(guardianId, req.headers['x-adult-approval']);
     const guardian = await repos.guardians.byId(guardianId);
 
     // End every live session before the rows go away, otherwise the desktops

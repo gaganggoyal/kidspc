@@ -103,8 +103,24 @@ export class SessionManager {
   private readonly allowHostedSessions: boolean;
   private readonly log: (event: string, fields: Record<string, unknown>) => void;
 
-  /** Guards against a double-tap on the remote producing two containers. */
-  private readonly starting = new Map<string, Promise<StartResult>>();
+  // All mutations for one child share the same billing watermark. Re-read
+  // after acquiring the queue so an in-flight poll cannot revive a stopped TV.
+  private readonly pending = new Map<string, Promise<void>>();
+  private async serial<T>(child: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.pending.get(child);
+    let release!: () => void;
+    const turn = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.pending.set(child, turn);
+    await previous;
+    try {
+      return await work();
+    } finally {
+      release();
+      if (this.pending.get(child) === turn) this.pending.delete(child);
+    }
+  }
 
   constructor(options: ManagerOptions) {
     this.driver = options.driver;
@@ -122,16 +138,7 @@ export class SessionManager {
   // -------------------------------------------------------------------------
 
   async start(ctx: StartContext, options: StartOptions = {}): Promise<StartResult> {
-    // Children press buttons fast and TV apps retry on flaky wifi. Collapsing
-    // concurrent starts per child is cheaper than reconciling duplicates.
-    const inFlight = this.starting.get(ctx.childId);
-    if (inFlight) return inFlight;
-
-    const promise = this.startInner(ctx, options).finally(() => {
-      this.starting.delete(ctx.childId);
-    });
-    this.starting.set(ctx.childId, promise);
-    return promise;
+    return this.serial(ctx.childId, () => this.startInner(ctx, options));
   }
 
   private async startInner(ctx: StartContext, options: StartOptions): Promise<StartResult> {
@@ -154,13 +161,27 @@ export class SessionManager {
           };
         }
       }
-      // Resuming beats provisioning: the child gets their work back, and we
-      // don't pay to boot a second desktop.
-      //
-      // TODO: launching the requested app *into* a running session needs a
-      // driver capability we do not have. Today a child who taps a different
-      // app gets their desktop back without it, which is a real gap.
-      const resumed = await this.resume(existing, now);
+      if (!ctx.consentGranted || ctx.archived || !ctx.band)
+        throw errors.forbidden('Profile unavailable');
+      if (now >= existing.deadline || now >= idleDeadline(existing)) {
+        await this.end(
+          existing,
+          now >= existing.deadline ? 'budget_exhausted' : 'idle_timeout',
+          now,
+          lastInput(existing),
+        );
+        throw errors.notFound('Session');
+      }
+      let resumed = await this.resume(existing, now);
+      if (
+        existing.delivery === 'local' &&
+        options.appId &&
+        appDelivery(options.appId) === 'local'
+      ) {
+        const patch = { autoLaunchAppId: options.appId, lastHeartbeatAt: now };
+        await this.store.update(existing.id, patch);
+        resumed = { ...resumed, ...patch };
+      }
       return { ok: true, session: resumed, view: this.toView(resumed, now) };
     }
 
@@ -376,33 +397,36 @@ export class SessionManager {
   // Keeping alive
   // -------------------------------------------------------------------------
 
-  /**
-   * Called by the client every ~30s while a child is at the screen. Doubles as
-   * the billing tick, so a client that stops calling stops consuming budget --
-   * which is the behaviour a parent expects when the TV is switched off.
-   */
-  async heartbeat(sessionId: string): Promise<SessionView> {
-    const session = await this.store.byId(sessionId);
-    if (!session || session.state === 'terminated') throw errors.notFound('Session');
-
-    const now = this.now();
-    const billed = await this.bill(session, now);
-    const patch: Partial<Session> = { ...billed, state: 'active', lastHeartbeatAt: now };
-
-    // Persist before deciding whether to end. `bill` has already written those
-    // minutes to the usage ledger and advanced its watermark, so if we handed
-    // the in-memory session to `end` first, its own `bill` call would find
-    // nothing left to do and the session's own counter would never catch up --
-    // leaving the ledger and the session record permanently disagreeing about
-    // how much time the child actually used.
-    await this.store.update(session.id, patch);
-    const updated = { ...session, ...patch };
-
-    if (now >= updated.deadline) {
-      const ended = await this.end(updated, 'budget_exhausted', now);
-      return this.toView(ended, now);
-    }
-    return this.toView(updated, now);
+  // The persisted heartbeat watermark records evidence of input only.
+  // Transport-only checks have no effect on the idle clock or ledger.
+  async heartbeat(sessionId: string, active = false): Promise<SessionView> {
+    const row = await this.store.byId(sessionId);
+    if (!row) throw errors.notFound('Session');
+    return this.serial(row.childId, async () => {
+      const session = await this.store.byId(sessionId);
+      if (!session || session.state === 'terminated') throw errors.notFound('Session');
+      const now = this.now();
+      if (now >= session.deadline || now >= idleDeadline(session)) {
+        const reason = now >= session.deadline ? 'budget_exhausted' : 'idle_timeout';
+        return this.toView(
+          await this.end(
+            session,
+            reason,
+            now,
+            active && now < idleDeadline(session) ? now : lastInput(session),
+          ),
+          now,
+        );
+      }
+      if (!active) return this.toView(session, now);
+      const patch: Partial<Session> = {
+        ...(await this.bill(session, now)),
+        state: 'active',
+        lastHeartbeatAt: now,
+      };
+      await this.store.update(session.id, patch);
+      return this.toView({ ...session, ...patch }, now);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -423,7 +447,9 @@ export class SessionManager {
     // child can be charged, and a reaper that runs a little late must not turn
     // a 45-minute grant into 50 minutes off tomorrow's allowance.
     const cutoff = until > session.deadline ? session.deadline : until;
-    const elapsedMinutes = Math.floor((cutoff.getTime() - session.lastBilledAt.getTime()) / MS_PER_MINUTE);
+    const elapsedMinutes = Math.floor(
+      (cutoff.getTime() - session.lastBilledAt.getTime()) / MS_PER_MINUTE,
+    );
     if (elapsedMinutes <= 0) return {};
 
     const billedTo = new Date(session.lastBilledAt.getTime() + elapsedMinutes * MS_PER_MINUTE);
@@ -446,7 +472,16 @@ export class SessionManager {
   async endById(sessionId: string, reason: SessionEndReason): Promise<void> {
     const session = await this.store.byId(sessionId);
     if (!session || session.state === 'terminated') return;
-    await this.end(session, reason, this.now());
+    await this.serial(session.childId, async () => {
+      const current = await this.store.byId(sessionId);
+      if (!current || current.state === 'terminated') return;
+      await this.end(
+        current,
+        reason,
+        this.now(),
+        current.delivery === 'local' ? lastInput(current) : this.now(),
+      );
+    });
   }
 
   private async end(
@@ -460,7 +495,13 @@ export class SessionManager {
      */
     billUntil: Date = now,
   ): Promise<Session> {
-    const billed = await this.bill(session, billUntil);
+    // The exact local cutoff stops polls before the last whole minute can
+    // be posted. Count that minute only with input in the last poll interval.
+    const throughDeadline =
+      reason === 'budget_exhausted' &&
+      now >= session.deadline &&
+      session.deadline.getTime() - lastInput(session).getTime() <= 2000;
+    const billed = await this.bill(session, throughDeadline ? session.deadline : billUntil);
 
     if (session.driverRef) {
       await this.driver
@@ -495,7 +536,7 @@ export class SessionManager {
     this.log('session.end', {
       sessionId: session.id,
       reason,
-      billedMinutes: (billed.billedMinutes ?? session.billedMinutes),
+      billedMinutes: billed.billedMinutes ?? session.billedMinutes,
     });
     return { ...session, ...patch };
   }
@@ -514,57 +555,61 @@ export class SessionManager {
     const live = await this.store.allLive();
     let ended = 0;
 
-    for (const session of live) {
+    for (const row of live) {
       try {
-        if (now >= session.deadline) {
-          await this.end(session, 'budget_exhausted', now);
-          ended++;
-          continue;
-        }
-
-        const idleSince = session.lastHeartbeatAt ?? session.readyAt ?? session.createdAt;
-        const idleMinutes = (now.getTime() - idleSince.getTime()) / MS_PER_MINUTE;
-        // Ended, not suspended. A stopped container still holds its disk and
-        // its slot, and a desktop is cheap to recreate because the only thing
-        // worth keeping -- the child's home -- lives on a volume that outlives
-        // it. The `suspended` state stays in the model for a future warm-pool
-        // optimisation; nothing sets it today.
-        if (idleMinutes >= session.idleTimeoutMinutes) {
-          // Charged to the last heartbeat, not to now. A child called away to
-          // dinner should not lose the twelve minutes it took us to notice --
-          // a parent looking at the dashboard would call that a bug, and they
-          // would be right.
-          await this.end(session, 'idle_timeout', now, idleSince);
-          ended++;
-          continue;
-        }
-
-        if (session.driverRef) {
-          const status = await this.driver.inspect({
-            ref: session.driverRef,
-            driver: session.driverName,
-            endpoint: {
-              host: session.endpointHost ?? '',
-              port: session.endpointPort ?? 0,
-              secret: session.endpointSecret ?? '',
-            },
-          });
-          if (!status.running) {
-            // The desktop died under us. We do not know when, so we bank only
-            // the time we have evidence for and close the record rather than
-            // leaving a child in front of a black screen.
-            await this.end(session, 'system_error', now, idleSince);
+        await this.serial(row.childId, async () => {
+          const session = await this.store.byId(row.id);
+          if (!session || session.state === 'terminated') return;
+          if (now >= session.deadline) {
+            await this.end(session, 'budget_exhausted', now, lastInput(session));
             ended++;
-            continue;
+            return;
           }
-        }
 
-        // Same rule for the routine tick: bank up to the last heartbeat, and
-        // let the next heartbeat bank the rest.
-        const billed = await this.bill(session, idleSince);
-        if (Object.keys(billed).length > 0) await this.store.update(session.id, billed);
+          const idleSince = session.lastHeartbeatAt ?? session.readyAt ?? session.createdAt;
+          const idleMinutes = (now.getTime() - idleSince.getTime()) / MS_PER_MINUTE;
+          // Ended, not suspended. A stopped container still holds its disk and
+          // its slot, and a desktop is cheap to recreate because the only thing
+          // worth keeping -- the child's home -- lives on a volume that outlives
+          // it. The `suspended` state stays in the model for a future warm-pool
+          // optimisation; nothing sets it today.
+          if (idleMinutes >= session.idleTimeoutMinutes) {
+            // Charged to the last heartbeat, not to now. A child called away to
+            // dinner should not lose the twelve minutes it took us to notice --
+            // a parent looking at the dashboard would call that a bug, and they
+            // would be right.
+            await this.end(session, 'idle_timeout', now, idleSince);
+            ended++;
+            return;
+          }
+
+          if (session.driverRef) {
+            const status = await this.driver.inspect({
+              ref: session.driverRef,
+              driver: session.driverName,
+              endpoint: {
+                host: session.endpointHost ?? '',
+                port: session.endpointPort ?? 0,
+                secret: session.endpointSecret ?? '',
+              },
+            });
+            if (!status.running) {
+              // The desktop died under us. We do not know when, so we bank only
+              // the time we have evidence for and close the record rather than
+              // leaving a child in front of a black screen.
+              await this.end(session, 'system_error', now, idleSince);
+              ended++;
+              return;
+            }
+          }
+
+          // Same rule for the routine tick: bank up to the last heartbeat, and
+          // let the next heartbeat bank the rest.
+          const billed = await this.bill(session, idleSince);
+          if (Object.keys(billed).length > 0) await this.store.update(session.id, billed);
+        });
       } catch (cause) {
-        this.log('reap.session_failed', { sessionId: session.id, error: String(cause) });
+        this.log('reap.session_failed', { sessionId: row.id, error: String(cause) });
       }
     }
 
@@ -611,8 +656,13 @@ export class SessionManager {
       childId: session.childId,
       state: session.state,
       deadline: session.deadline.toISOString(),
+      householdId: session.guardianId,
+      idleTimeoutMinutes: session.idleTimeoutMinutes,
+      idleDeadline: idleDeadline(session).toISOString(),
+      endReason: session.endReason,
       grantedMinutes: Math.round(
-        (session.deadline.getTime() - (session.readyAt ?? session.createdAt).getTime()) / MS_PER_MINUTE,
+        (session.deadline.getTime() - (session.readyAt ?? session.createdAt).getTime()) /
+          MS_PER_MINUTE,
       ),
       // Round up: a grant issued a few hundred milliseconds ago is still a
       // full 45 minutes to the child looking at it, not 44.
@@ -664,4 +714,11 @@ export function splitByLocalDay(
   }
 
   return out;
+}
+
+function lastInput(session: Session) {
+  return session.lastHeartbeatAt ?? session.readyAt ?? session.createdAt;
+}
+function idleDeadline(session: Session) {
+  return new Date(lastInput(session).getTime() + session.idleTimeoutMinutes * MS_PER_MINUTE);
 }

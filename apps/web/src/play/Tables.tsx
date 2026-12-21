@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { useAutoFocusFirst } from '../tv';
@@ -121,8 +122,8 @@ export function TablesGame({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     if (!verdict) return;
-    const timer = setTimeout(() => next(table), verdict === 'right' ? 520 : 1200);
-    return () => clearTimeout(timer);
+    const timer = later(() => next(table), verdict === 'right' ? 520 : 1200);
+    return () => cancel(timer);
   }, [verdict, table, next]);
 
   const accuracy = asked > 0 ? Math.round((right / asked) * 100) : 100;
@@ -180,15 +181,15 @@ export function TablesGame({ activity }: { activity: ActivityApi }) {
       </div>
 
       {/*
-        * Only the table being practised, unless the child has chosen mixed.
-        *
-        * The full eleven rows looked better in a stylesheet and worse on a
-        * screen: a child drilling the 2x table faced a hundred and thirty-two
-        * squares, of which at most twelve could ever fill in this session. A
-        * picture of everything you have not done is the kind of quiet scorekeeping
-        * the weekly challenge deliberately refuses, and it does not belong here
-        * either.
-        */}
+       * Only the table being practised, unless the child has chosen mixed.
+       *
+       * The full eleven rows looked better in a stylesheet and worse on a
+       * screen: a child drilling the 2x table faced a hundred and thirty-two
+       * squares, of which at most twelve could ever fill in this session. A
+       * picture of everything you have not done is the kind of quiet scorekeeping
+       * the weekly challenge deliberately refuses, and it does not belong here
+       * either.
+       */}
       <div className="tables-map" aria-label="Facts you have got right this session">
         {(table === 'mixed' ? TABLES : [table]).map((a) => (
           <div className="tables-row" key={a}>

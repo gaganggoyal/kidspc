@@ -208,3 +208,9 @@ export function newConsentNonce(): string {
 export function digestProof(config: Config, proof: string): string {
   return createHmac('sha256', config.consentPepper).update(proof).digest('base64url');
 }
+
+// DigiLocker cannot complete yet. Only configured development sandboxes
+// may exercise the flow, using fictional data.
+export function profileVerification(verifier: ConsentVerifier) {
+  return verifier.method === 'dev_mock' ? verifier.method : null;
+}

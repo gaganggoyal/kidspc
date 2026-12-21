@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PRODUCT_SHORT_NAME } from '@kidpc/shared';
-import { ApiError, type ChildDto, type HouseholdDto, api, setChildToken, setGuardianToken } from '../api';
-import { useAutoFocusFirst, useSpatialNavigation } from '../tv';
+import {
+  ApiError,
+  type ChildDto,
+  type HouseholdDto,
+  api,
+  setChildToken,
+  setGuardianToken,
+} from '../api';
+import { useBackKey, useAutoFocusFirst, useSpatialNavigation } from '../tv';
 import { tileStyle } from './AppTile';
 
 export const AVATARS: Record<string, string> = {
@@ -27,7 +34,8 @@ export function Household() {
   const [picked, setPicked] = useState<ChildDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useSpatialNavigation();
+  useSpatialNavigation(!picked);
+  useEffect(() => setChildToken(null), []);
   useAutoFocusFirst([household, picked]);
 
   const load = useCallback(async () => {
@@ -70,7 +78,7 @@ export function Household() {
           <span className="stage-brand">{PRODUCT_SHORT_NAME}</span>
           <div className="row">
             <Link className="btn" to="/parent">
-              Parent settings
+              Unlock parent settings
             </Link>
             <button
               onClick={async () => {
@@ -89,9 +97,12 @@ export function Household() {
         {active.length === 0 ? (
           <div className="card stack">
             <h2>No children yet</h2>
-            <p className="muted">Add a child profile from the parent settings to get started.</p>
+            <p className="muted">
+              Parent verification is required for child profiles. Try the Sample Household Preview
+              in settings.
+            </p>
             <Link className="btn primary" to="/parent">
-              Open parent settings
+              Unlock parent settings
             </Link>
           </div>
         ) : (
@@ -137,6 +148,7 @@ function PinEntry({ child, onCancel }: { child: ChildDto; onCancel: () => void }
   const [busy, setBusy] = useState(false);
 
   useSpatialNavigation();
+  useBackKey(onCancel);
   useAutoFocusFirst([]);
 
   const submit = useCallback(
@@ -176,7 +188,11 @@ function PinEntry({ child, onCancel }: { child: ChildDto; onCancel: () => void }
         <h1>Hi {child.displayName}!</h1>
         <p className="muted">Enter your 4-digit code.</p>
 
-        <div className="pin-dots" aria-live="polite" aria-label={`${pin.length} of 4 digits entered`}>
+        <div
+          className="pin-dots"
+          aria-live="polite"
+          aria-label={`${pin.length} of 4 digits entered`}
+        >
           {[0, 1, 2, 3].map((i) => (
             <span key={i}>{i < pin.length ? '●' : '○'}</span>
           ))}

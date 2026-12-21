@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { sfx } from '../sfx';
@@ -98,11 +99,8 @@ export function FourRowGame({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     if (!robotsTurn) return;
-    const timer = setTimeout(
-      () => play(robotMove(board, 2, mode === 'hard' ? 'hard' : 'easy'), 2),
-      600,
-    );
-    return () => clearTimeout(timer);
+    const timer = later(() => play(robotMove(board, 2, mode === 'hard' ? 'hard' : 'easy'), 2), 600);
+    return () => cancel(timer);
   }, [robotsTurn, board, mode, play]);
 
   const newRound = (starter: Who) => {

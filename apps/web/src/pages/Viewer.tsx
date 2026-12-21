@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ApiError, type SessionDto, api } from '../api';
+import { ApiError, api } from '../api';
+import { useBackKey } from '../tv';
 import { useSessionClock } from '../session';
 
 type Status =
@@ -17,8 +18,6 @@ const CLOSE_REASON: Record<number, string> = {
   4503: 'development-driver',
 };
 
-const HEARTBEAT_MS = 30_000;
-
 export function Viewer() {
   const { sessionId = '' } = useParams();
   const navigate = useNavigate();
@@ -26,7 +25,7 @@ export function Viewer() {
   const socketRef = useRef<WebSocket | null>(null);
 
   const [status, setStatus] = useState<Status>({ kind: 'connecting' });
-  const { remaining, sync } = useSessionClock();
+  const { remaining, session, ending } = useSessionClock(undefined, sessionId);
 
   const leave = useCallback(
     (message?: string) => {
@@ -36,48 +35,9 @@ export function Viewer() {
     [navigate],
   );
 
-  /**
-   * Heartbeat.
-   *
-   * This is both "the child is still here" and the billing tick, which is why
-   * it keeps running even while the stream is unavailable: a desktop that is up
-   * but unreachable is still costing us a container, and the session should
-   * still run down its lease rather than hang forever.
-   */
+  useBackKey(() => leave());
   useEffect(() => {
-    let stopped = false;
-
-    const beat = async () => {
-      if (stopped) return;
-      try {
-        const view = await api<SessionDto>(`/sessions/${sessionId}/heartbeat`, {
-          method: 'POST',
-          as: 'child',
-        });
-        sync(view.remainingMinutes);
-        if (view.state === 'terminated') {
-          stopped = true;
-          setStatus({ kind: 'ended', message: "That's all your time for now." });
-        }
-      } catch (cause) {
-        if (cause instanceof ApiError && cause.status === 404) {
-          stopped = true;
-          setStatus({ kind: 'ended', message: 'This session has finished.' });
-        }
-        // Anything else is probably a blip in the connection; the next tick
-        // will retry rather than throwing the child off their work.
-      }
-    };
-
-    void beat();
-    const timer = setInterval(() => void beat(), HEARTBEAT_MS);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [sessionId, sync]);
-
-  useEffect(() => {
+    if (!session || ending) return;
     let cancelled = false;
 
     const connect = async () => {
@@ -147,8 +107,15 @@ export function Viewer() {
       cancelled = true;
       socketRef.current?.close();
     };
-  }, [sessionId]);
+  }, [sessionId, session, ending]);
 
+  if (ending)
+    return (
+      <main className="page">
+        <h1>{ending}</h1>
+        <button onClick={() => leave()}>Back to my apps</button>
+      </main>
+    );
   const lowOnTime = remaining !== null && remaining <= 5;
 
   return (

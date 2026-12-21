@@ -1,3 +1,4 @@
+import { every, cancel } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { sfx } from '../sfx';
@@ -129,7 +130,7 @@ export function SnakeGame({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     if (phase !== 'playing') return;
-    const timer = setInterval(
+    const timer = every(
       () => {
         const { state, ate } = step(game.current);
         game.current = state;
@@ -139,7 +140,7 @@ export function SnakeGame({ activity }: { activity: ActivityApi }) {
           setEaten(state.eaten);
         }
         if (!state.alive) {
-          clearInterval(timer);
+          cancel(timer);
           if (state.food === null) sfx.win();
           else sfx.over();
           activity.report('score', state.eaten);
@@ -152,7 +153,7 @@ export function SnakeGame({ activity }: { activity: ActivityApi }) {
       },
       tickMs(eaten, mode === 'classic'),
     );
-    return () => clearInterval(timer);
+    return () => cancel(timer);
   }, [phase, eaten, mode, activity]);
 
   const steer = useCallback((dir: Dir) => {

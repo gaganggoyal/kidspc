@@ -1,3 +1,4 @@
+import { later, cancel, paused } from './gameTime';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 
@@ -28,9 +29,44 @@ interface Level {
 const LEVELS: Level[] = [
   { size: 4, start: [0, 3], facing: 0, goal: [0, 0], walls: [], par: 3 },
   { size: 4, start: [0, 3], facing: 0, goal: [3, 0], walls: [[1, 1]], par: 6 },
-  { size: 5, start: [0, 4], facing: 0, goal: [4, 0], walls: [[1, 2], [2, 2], [3, 3]], par: 8 },
-  { size: 5, start: [2, 4], facing: 0, goal: [2, 0], walls: [[2, 2], [1, 1], [3, 1]], par: 10 },
-  { size: 6, start: [0, 5], facing: 0, goal: [5, 0], walls: [[1, 4], [2, 3], [3, 2], [4, 1], [2, 1]], par: 12 },
+  {
+    size: 5,
+    start: [0, 4],
+    facing: 0,
+    goal: [4, 0],
+    walls: [
+      [1, 2],
+      [2, 2],
+      [3, 3],
+    ],
+    par: 8,
+  },
+  {
+    size: 5,
+    start: [2, 4],
+    facing: 0,
+    goal: [2, 0],
+    walls: [
+      [2, 2],
+      [1, 1],
+      [3, 1],
+    ],
+    par: 10,
+  },
+  {
+    size: 6,
+    start: [0, 5],
+    facing: 0,
+    goal: [5, 0],
+    walls: [
+      [1, 4],
+      [2, 3],
+      [3, 2],
+      [4, 1],
+      [2, 1],
+    ],
+    par: 12,
+  },
 ];
 
 const DELTAS: Array<[number, number]> = [
@@ -76,7 +112,7 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
       setOutcome((o) => o ?? 'stopped');
       return;
     }
-    const timer = setTimeout(() => {
+    const timer = later(() => {
       setRobot((current) => {
         const command = program[step]!;
         if (command === 'left') return { ...current, facing: (current.facing + 3) % 4 };
@@ -104,7 +140,7 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
       });
       setStep((s) => s + 1);
     }, 420);
-    return () => clearTimeout(timer);
+    return () => cancel(timer);
   }, [running, step, program, level, levelIndex, solved, activity]);
 
   /*
@@ -119,6 +155,7 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
    */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (paused()) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target?.matches?.('input, textarea, [contenteditable]')) return;
@@ -192,7 +229,9 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
         </div>
         <div aria-live="assertive" style={{ minHeight: '1.6em' }}>
           {outcome === 'won' && <strong>Home! 🎉</strong>}
-          {outcome === 'crashed' && <span className="muted">Bumped into something. Try again!</span>}
+          {outcome === 'crashed' && (
+            <span className="muted">Bumped into something. Try again!</span>
+          )}
           {outcome === 'stopped' && <span className="muted">Ran out of blocks.</span>}
         </div>
       </div>
@@ -238,7 +277,13 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
             Undo
             <kbd className="key-hint">U</kbd>
           </button>
-          <button disabled={running} onClick={() => { setProgram([]); reset(); }}>
+          <button
+            disabled={running}
+            onClick={() => {
+              setProgram([]);
+              reset();
+            }}
+          >
             Clear
             <kbd className="key-hint">C</kbd>
           </button>

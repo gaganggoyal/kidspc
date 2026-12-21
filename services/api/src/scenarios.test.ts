@@ -1,6 +1,14 @@
+import { hashSecret } from './auth/password.js';
+import { adultApproval } from './testing/harness.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { REFERRAL_BONUS_DAYS, TRIAL_DAYS, planById, referralCodeFor, trialDaysFor } from '@kidpc/shared';
+import {
+  REFERRAL_BONUS_DAYS,
+  TRIAL_DAYS,
+  planById,
+  referralCodeFor,
+  trialDaysFor,
+} from '@kidpc/shared';
 import { type Harness, createHarness, emailedCode, ist, onboard } from './testing/harness.js';
 import { consentChallenges, emailOutbox, planOrders } from './db/schema.js';
 import { backoffMinutes, sendPending } from './email/outbox.js';
@@ -37,6 +45,16 @@ async function open(startAt: Date, env: Partial<NodeJS.ProcessEnv> = {}): Promis
  */
 const asKid = (token: string) => ({ authorization: `Bearer ${token}` });
 const asParent = asKid;
+
+// Report real play throughout long jumps, leaving the final HTTP poll to the scenario.
+async function playFor(h: Harness, id: string, minutes: number) {
+  while (minutes > 5) {
+    h.advanceMinutes(4);
+    await h.runtime.ctx.manager.heartbeat(id, true);
+    minutes -= 4;
+  }
+  h.advanceMinutes(minutes);
+}
 
 // ---------------------------------------------------------------------------
 
@@ -113,10 +131,11 @@ describe('Scenario: a school night', () => {
     });
     expect(started.json().grantedMinutes).toBe(30);
 
-    h.advanceMinutes(31);
+    await playFor(h, started.json().id, 31);
     const beat = await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
     expect(beat.json().state).toBe('terminated');
@@ -137,10 +156,11 @@ describe('Scenario: a school night', () => {
       headers: asParent(kid),
       payload: {},
     });
-    h.advanceMinutes(46);
+    await playFor(h, started.json().id, 46);
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -206,15 +226,20 @@ describe('Scenario: two siblings, one television', () => {
       headers: asParent(meera),
       payload: { appId: 'paint' },
     });
-    h.advanceMinutes(20);
+    await playFor(h, meeraSession.json().id, 20);
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${meeraSession.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(meera),
     });
 
     // Anaya's day is untouched by her sister's.
-    const anayaAfter = await h.app.inject({ method: 'GET', url: '/v1/home', headers: asKid(anaya) });
+    const anayaAfter = await h.app.inject({
+      method: 'GET',
+      url: '/v1/home',
+      headers: asKid(anaya),
+    });
     expect(anayaAfter.json().time.usedTodayMinutes).toBe(0);
     expect(anayaAfter.json().time.remainingMinutes).toBe(60);
 
@@ -222,6 +247,7 @@ describe('Scenario: two siblings, one television', () => {
     const meddle = await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${meeraSession.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(anaya),
     });
     expect(meddle.statusCode).toBe(404);
@@ -242,7 +268,7 @@ describe('Scenario: two siblings, one television', () => {
 // ---------------------------------------------------------------------------
 
 describe('Scenario: homework that runs past midnight', () => {
-  it("bills each minute to the day it was actually spent", async () => {
+  it('bills each minute to the day it was actually spent', async () => {
     const h = await open(ist('2026-03-14T23:40:00')); // Saturday night
     const { kid } = await onboard(
       h,
@@ -258,10 +284,11 @@ describe('Scenario: homework that runs past midnight', () => {
       payload: { appId: 'office' },
     });
 
-    h.advanceMinutes(40); // 23:40 -> 00:20
+    await playFor(h, started.json().id, 40); // 23:40 -> 00:20
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -303,10 +330,11 @@ describe('Scenario: the weekly cap', () => {
     // 20 minutes left in the week, even though today's budget is 120.
     expect(started.json().grantedMinutes).toBe(20);
 
-    h.advanceMinutes(21);
+    await playFor(h, started.json().id, 21);
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -338,10 +366,11 @@ describe('Scenario: the child who wanders off', () => {
     const sessionId = started.json().id;
 
     // She paints for 10 minutes...
-    h.advanceMinutes(10);
+    await playFor(h, started.json().id, 10);
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${sessionId}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -381,6 +410,7 @@ describe('Scenario: the child who wanders off', () => {
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -392,6 +422,7 @@ describe('Scenario: the child who wanders off', () => {
     const resumed = await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
     expect(resumed.statusCode).toBe(200);
@@ -419,7 +450,7 @@ describe('Scenario: a parent changes their mind', () => {
     });
     expect(started.json().grantedMinutes).toBe(60);
 
-    h.advanceMinutes(20);
+    await playFor(h, started.json().id, 20);
     // Mid-session, a parent cuts the daily budget to the 20 minutes already
     // spent, leaving nothing for a second session today.
     await h.setPolicy(guardian, childId, {
@@ -432,6 +463,7 @@ describe('Scenario: a parent changes their mind', () => {
     const beat = await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
     expect(beat.json().state).toBe('active');
@@ -468,7 +500,7 @@ describe('Scenario: a parent changes their mind', () => {
     await h.app.inject({
       method: 'POST',
       url: `/v1/children/${childId}/archive`,
-      headers: asParent(guardian),
+      headers: { ...asParent(guardian), ...(await adultApproval(h.app, guardian)) },
     });
 
     // Unlike a policy edit, this takes effect on the TV now.
@@ -595,6 +627,7 @@ describe('Scenario: things go wrong', () => {
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${sessionId}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -648,10 +681,11 @@ describe('Scenario: a household in another timezone', () => {
       headers: asParent(kid),
       payload: {},
     });
-    h.advanceMinutes(30);
+    await playFor(h, started.json().id, 30);
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
 
@@ -741,7 +775,9 @@ describe('Scenario: a deployment that has no desktops (small VPS)', () => {
     expect(ids).not.toContain('office');
     expect(ids).not.toContain('scratch');
     // What remains is a real product, not a stub.
-    expect(ids).toEqual(expect.arrayContaining(['paint', 'typing', 'blocks', 'numbers', 'writer', 'code']));
+    expect(ids).toEqual(
+      expect.arrayContaining(['paint', 'typing', 'blocks', 'numbers', 'writer', 'code']),
+    );
     expect(home.json().apps.every((a: { delivery: string }) => a.delivery === 'local')).toBe(true);
   });
 
@@ -797,10 +833,11 @@ describe('Scenario: a deployment that has no desktops (small VPS)', () => {
     });
     expect(started.json().grantedMinutes).toBe(20);
 
-    h.advanceMinutes(21);
+    await playFor(h, started.json().id, 21);
     const beat = await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
     expect(beat.json().state).toBe('terminated');
@@ -926,6 +963,11 @@ describe('Scenario: progress', () => {
     const row = mine.json().progress.find((r: { appId: string }) => r.appId === 'numbers');
     expect(row).toMatchObject({ best: 30, latest: 8, attempts: 3 });
 
+    await h.setPolicy(guardian, childId, {
+      dailyMinutes: 45,
+      allowedAppIds: ['numbers'],
+      sessionSummaries: true,
+    });
     // A parent sees the same figures on the dashboard.
     const usage = await h.app.inject({
       method: 'GET',
@@ -975,7 +1017,7 @@ describe('Scenario: a parent putting something right', () => {
     const res = await h.app.inject({
       method: 'POST',
       url: `/v1/children/${childId}/reset`,
-      headers: asParent(guardian),
+      headers: { ...asParent(guardian), ...(await adultApproval(h.app, guardian)) },
       payload: { scope: 'limits' },
     });
     expect(res.statusCode).toBe(200);
@@ -1002,7 +1044,7 @@ describe('Scenario: a parent putting something right', () => {
     await h.app.inject({
       method: 'POST',
       url: `/v1/children/${childId}/reset`,
-      headers: asParent(guardian),
+      headers: { ...asParent(guardian), ...(await adultApproval(h.app, guardian)) },
       payload: { scope: 'pin', pin: '9876' },
     });
 
@@ -1030,7 +1072,7 @@ describe('Scenario: a parent putting something right', () => {
     const res = await h.app.inject({
       method: 'POST',
       url: `/v1/children/${childId}/reset`,
-      headers: asParent(guardian),
+      headers: { ...asParent(guardian), ...(await adultApproval(h.app, guardian)) },
       payload: { scope: 'pin' },
     });
     expect(res.statusCode).toBe(400);
@@ -1051,10 +1093,11 @@ describe('Scenario: a parent putting something right', () => {
       headers: asParent(kid),
       payload: { appId: 'paint' },
     });
-    h.advanceMinutes(10);
+    await playFor(h, started.json().id, 10);
     await h.app.inject({
       method: 'POST',
       url: `/v1/sessions/${started.json().id}/heartbeat`,
+      payload: { active: true },
       headers: asKid(kid),
     });
     await h.app.inject({
@@ -1067,7 +1110,7 @@ describe('Scenario: a parent putting something right', () => {
     await h.app.inject({
       method: 'POST',
       url: `/v1/children/${childId}/reset`,
-      headers: asParent(guardian),
+      headers: { ...asParent(guardian), ...(await adultApproval(h.app, guardian)) },
       payload: { scope: 'progress' },
     });
 
@@ -1099,7 +1142,7 @@ describe('Scenario: a parent putting something right', () => {
     await h.app.inject({
       method: 'POST',
       url: `/v1/children/${childId}/reset`,
-      headers: asParent(guardian),
+      headers: { ...asParent(guardian), ...(await adultApproval(h.app, guardian)) },
       payload: { scope: 'session' },
     });
     expect(await h.runtime.ctx.repos.sessions.liveForChild(childId)).toBeNull();
@@ -1151,11 +1194,16 @@ describe('Scenario: a service that is live but cannot yet onboard a child', () =
   it('refuses to start a consent challenge, and says why', async () => {
     harness = await open();
     const token = await harness.registerGuardian('live2@example.com');
-    const childId = await harness.createChild(token, {
+    // Simulate a pre-existing profile after the verifier was disconnected.
+    const me = await harness.app.inject({ method: 'GET', url: '/v1/me', headers: asParent(token) });
+    const { id: childId } = await harness.runtime.ctx.repos.children.create({
+      guardianId: me.json().guardian.id,
+      avatarId: 'fox',
+      band: 'builder',
       displayName: 'Ravi',
       birthYear: 2015,
       birthMonth: 9,
-      pin: '2222',
+      pinHash: await hashSecret('2222'),
     });
 
     const res = await harness.app.inject({
@@ -1174,11 +1222,16 @@ describe('Scenario: a service that is live but cannot yet onboard a child', () =
   it('creates no challenge row to clean up later', async () => {
     harness = await open();
     const token = await harness.registerGuardian('live3@example.com');
-    const childId = await harness.createChild(token, {
+    // Simulate a pre-existing profile after the verifier was disconnected.
+    const me = await harness.app.inject({ method: 'GET', url: '/v1/me', headers: asParent(token) });
+    const { id: childId } = await harness.runtime.ctx.repos.children.create({
+      guardianId: me.json().guardian.id,
+      avatarId: 'fox',
+      band: 'builder',
       displayName: 'Ravi',
       birthYear: 2015,
       birthMonth: 9,
-      pin: '2222',
+      pinHash: await hashSecret('2222'),
     });
     await harness.app.inject({
       method: 'POST',
@@ -1200,11 +1253,16 @@ describe('Scenario: a service that is live but cannot yet onboard a child', () =
   it('refuses the child a token at all, which is stronger than refusing a session', async () => {
     harness = await open();
     const token = await harness.registerGuardian('live4@example.com');
-    const childId = await harness.createChild(token, {
+    // Simulate a pre-existing profile after the verifier was disconnected.
+    const me = await harness.app.inject({ method: 'GET', url: '/v1/me', headers: asParent(token) });
+    const { id: childId } = await harness.runtime.ctx.repos.children.create({
+      guardianId: me.json().guardian.id,
+      avatarId: 'fox',
+      band: 'builder',
       displayName: 'Ravi',
       birthYear: 2015,
       birthMonth: 9,
-      pin: '2222',
+      pinHash: await hashSecret('2222'),
     });
 
     // The correct PIN, and still refused. The gate is on consent, not on the
@@ -1301,10 +1359,18 @@ describe('Scenario: a household asking to subscribe', () => {
     const h = await open(ist('2026-03-14T10:00:00'));
     // 400 is this service's answer to a malformed request; the point of the
     // test is that each of these is refused rather than guessed at.
-    expect((await post(h, { email: 'big@example.com', planId: 'lite', children: 9 })).statusCode).toBe(400);
-    expect((await post(h, { email: 'none@example.com', planId: 'lite', children: 0 })).statusCode).toBe(400);
-    expect((await post(h, { email: 'nope@example.com', planId: 'gold', children: 1 })).statusCode).toBe(400);
-    expect((await post(h, { email: 'not-an-email', planId: 'lite', children: 1 })).statusCode).toBe(400);
+    expect(
+      (await post(h, { email: 'big@example.com', planId: 'lite', children: 9 })).statusCode,
+    ).toBe(400);
+    expect(
+      (await post(h, { email: 'none@example.com', planId: 'lite', children: 0 })).statusCode,
+    ).toBe(400);
+    expect(
+      (await post(h, { email: 'nope@example.com', planId: 'gold', children: 1 })).statusCode,
+    ).toBe(400);
+    expect((await post(h, { email: 'not-an-email', planId: 'lite', children: 1 })).statusCode).toBe(
+      400,
+    );
   });
 
   it('links the request to a guardian when one is signed in', async () => {
@@ -1485,9 +1551,15 @@ describe('Scenario: somebody writing in', () => {
 
   it('refuses what is not a message', async () => {
     const h = await open(ist('2026-03-14T10:00:00'));
-    expect((await post(h, { name: 'A', email: 'not-an-email', message: 'hello there' })).statusCode).toBe(400);
-    expect((await post(h, { name: 'A', email: 'a@example.com', message: 'hi' })).statusCode).toBe(400);
-    expect((await post(h, { name: '', email: 'a@example.com', message: 'hello there' })).statusCode).toBe(400);
+    expect(
+      (await post(h, { name: 'A', email: 'not-an-email', message: 'hello there' })).statusCode,
+    ).toBe(400);
+    expect((await post(h, { name: 'A', email: 'a@example.com', message: 'hi' })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await post(h, { name: '', email: 'a@example.com', message: 'hello there' })).statusCode,
+    ).toBe(400);
   });
 
   it('keeps no record of a stranger beyond the mail it has to send', async () => {
@@ -1542,7 +1614,10 @@ describe('Scenario: the email a parent actually receives', () => {
     await h.registerGuardian('once@example.com');
 
     const sent: string[] = [];
-    const mailer = { name: 'log' as const, send: async (m: { to: string }) => void sent.push(m.to) };
+    const mailer = {
+      name: 'log' as const,
+      send: async (m: { to: string }) => void sent.push(m.to),
+    };
 
     const first = await sendPending(h.runtime.ctx.database.db, mailer, h.now);
     const second = await sendPending(h.runtime.ctx.database.db, mailer, h.now);

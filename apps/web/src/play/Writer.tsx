@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { later, cancel } from './gameTime';
+import { useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 
 /**
@@ -9,7 +10,7 @@ import type { ActivityApi } from './ActivityShell';
  * homework tool into a repository of their private expression, which is a much
  * heavier thing to hold and is not needed to show they are learning.
  */
-const STORAGE_KEY = 'kidpc.writer.v1';
+import { draftKey, useDraft, saveError } from './drafts';
 const PROMPTS = [
   'The day my bicycle learned to talk',
   'A letter to someone a hundred years from now',
@@ -24,43 +25,33 @@ function countWords(text: string): number {
 }
 
 export function WriterPad({ activity }: { activity: ActivityApi }) {
+  const key = draftKey('writer', activity);
+  const draft = useDraft(key);
   const [text, setText] = useState('');
-  const [savedAt, setSavedAt] = useState<Date | null>(null);
+
   const [prompt, setPrompt] = useState(() => PROMPTS[Math.floor(Math.random() * PROMPTS.length)]!);
   const reported = useRef(0);
 
   useEffect(() => {
     try {
-      setText(localStorage.getItem(STORAGE_KEY) ?? '');
+      setText(localStorage.getItem(key) ?? '');
     } catch {
       // Storage unavailable. Start blank rather than refusing to open.
     }
-  }, []);
+  }, [key]);
 
-  const save = useCallback(
-    (value: string) => {
-      try {
-        localStorage.setItem(STORAGE_KEY, value);
-        setSavedAt(new Date());
-      } catch {
-        // Losing an autosave is bad but silently. Never block typing on it.
-      }
+  useEffect(() => {
+    const timer = later(() => {
+      const value = text;
       const words = countWords(value);
       // Report at milestones, not on every keystroke.
       if (words >= reported.current + 25) {
         reported.current = words;
         activity.report('words_written', words);
       }
-    },
-    [activity],
-  );
-
-  // Debounced autosave: a child should never have to think about saving, and
-  // writing to storage on every keystroke makes a slow TV browser stutter.
-  useEffect(() => {
-    const timer = setTimeout(() => save(text), 800);
-    return () => clearTimeout(timer);
-  }, [text, save]);
+    }, 800);
+    return () => cancel(timer);
+  }, [text, activity]);
 
   const words = countWords(text);
 
@@ -68,13 +59,10 @@ export function WriterPad({ activity }: { activity: ActivityApi }) {
     <div className="writer-layout">
       <div className="spread">
         <div>
-          <strong>Try writing about:</strong>{' '}
-          <span className="muted">{prompt}</span>
+          <strong>Try writing about:</strong> <span className="muted">{prompt}</span>
         </div>
         <div className="row">
-          <button
-            onClick={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)]!)}
-          >
+          <button onClick={() => setPrompt(PROMPTS[Math.floor(Math.random() * PROMPTS.length)]!)}>
             Another idea
           </button>
         </div>
@@ -83,7 +71,11 @@ export function WriterPad({ activity }: { activity: ActivityApi }) {
       <textarea
         className="writer-pad"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          const value = e.target.value;
+          draft.edit(() => value);
+          setText(value);
+        }}
         placeholder="Start typing…"
         aria-label="Your writing"
         spellCheck
@@ -95,9 +87,11 @@ export function WriterPad({ activity }: { activity: ActivityApi }) {
           {activity.best('words_written') ? ` · best ${activity.best('words_written')}` : ''}
         </span>
         <span>
-          {savedAt
-            ? `Saved on this device at ${savedAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
-            : 'Saves automatically'}
+          {draft.failure ? (
+            <strong role="alert">{saveError}</strong>
+          ) : (
+            'Saves automatically on this device'
+          )}
         </span>
       </div>
     </div>

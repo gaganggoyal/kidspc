@@ -17,7 +17,7 @@ import type { ActivityApi } from './ActivityShell';
  *
  * Their code stays in this browser and is never uploaded.
  */
-const STORAGE_KEY = 'kidpc.code.v1';
+import { draftKey, useDraft, saveError } from './drafts';
 
 const STARTER = {
   html: `<h1>Hello!</h1>\n<p id="out">Press the button.</p>\n<button onclick="greet()">Say hi</button>`,
@@ -28,6 +28,8 @@ const STARTER = {
 type Pane = 'html' | 'css' | 'js';
 
 export function Playground({ activity }: { activity: ActivityApi }) {
+  const key = draftKey('code', activity);
+  const draft = useDraft(key);
   const [pane, setPane] = useState<Pane>('html');
   const [source, setSource] = useState(STARTER);
   const [preview, setPreview] = useState(STARTER);
@@ -39,7 +41,7 @@ export function Playground({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = localStorage.getItem(key);
       if (stored) {
         const parsed = JSON.parse(stored) as typeof STARTER;
         setSource(parsed);
@@ -49,7 +51,7 @@ export function Playground({ activity }: { activity: ActivityApi }) {
     } catch {
       // Corrupt or unavailable storage: fall back to the starter project.
     }
-  }, []);
+  }, [key]);
 
   const document_ = useMemo(() => {
     // Never write the closing script sequence literally. If this bundle is ever
@@ -72,11 +74,8 @@ export function Playground({ activity }: { activity: ActivityApi }) {
     setRunId((n) => n + 1);
     runs.current += 1;
     activity.report('score', runs.current);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(source));
-    } catch {
-      // Not worth interrupting for.
-    }
+    draft.edit(() => JSON.stringify(source));
+    draft.flush();
   };
 
   return (
@@ -85,7 +84,12 @@ export function Playground({ activity }: { activity: ActivityApi }) {
         <div className="spread">
           <div className="chips">
             {(['html', 'css', 'js'] as Pane[]).map((id) => (
-              <button key={id} className="chip" aria-pressed={pane === id} onClick={() => setPane(id)}>
+              <button
+                key={id}
+                className="chip"
+                aria-pressed={pane === id}
+                onClick={() => setPane(id)}
+              >
                 {id.toUpperCase()}
               </button>
             ))}
@@ -97,14 +101,22 @@ export function Playground({ activity }: { activity: ActivityApi }) {
         <textarea
           className="code-editor"
           value={source[pane]}
-          onChange={(e) => setSource({ ...source, [pane]: e.target.value })}
+          onChange={(e) => {
+            const next = { ...source, [pane]: e.target.value };
+            draft.edit(() => JSON.stringify(next));
+            setSource(next);
+          }}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
           aria-label={`${pane} source`}
         />
         <p className="small muted" style={{ margin: 0 }}>
-          Your code is kept on this device only.
+          {draft.failure ? (
+            <strong role="alert">{saveError}</strong>
+          ) : (
+            'Your code is kept on this device only.'
+          )}
         </p>
       </div>
 
@@ -115,7 +127,7 @@ export function Playground({ activity }: { activity: ActivityApi }) {
         title="Preview"
         // No allow-same-origin: the preview gets an opaque origin and cannot
         // reach anything of ours. Do not add it.
-        sandbox="allow-scripts allow-modals"
+        sandbox="allow-scripts"
         src="/sandbox.html"
         onLoad={() => frame.current?.contentWindow?.postMessage(document_, '*')}
       />

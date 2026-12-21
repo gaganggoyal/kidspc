@@ -1,4 +1,11 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { later, every, cancel, gameNow, paused } from './gameTime';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { ActivityApi } from './ActivityShell';
 
 /**
@@ -132,8 +139,10 @@ export function PianoKeyboard({ activity }: { activity: ActivityApi }) {
    */
   const sound = useCallback((hz: number) => {
     try {
-      audio.current ??= new (window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      audio.current ??= new (
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      )();
       const ctx = audio.current;
       if (ctx.state === 'suspended') void ctx.resume();
       const osc = ctx.createOscillator();
@@ -157,8 +166,8 @@ export function PianoKeyboard({ activity }: { activity: ActivityApi }) {
     (key: Key) => {
       sound(key.hz);
       setLit(key.note);
-      setTimeout(() => setLit((n) => (n === key.note ? null : n)), 180);
-      startedAt.current ??= Date.now();
+      later(() => setLit((n) => (n === key.note ? null : n)), 180);
+      startedAt.current ??= gameNow();
 
       if (!tune) return;
       if (key.note !== tune.notes[step]) return;
@@ -178,6 +187,7 @@ export function PianoKeyboard({ activity }: { activity: ActivityApi }) {
   // A real keyboard, for the households that have one.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (paused()) return;
       if (event.repeat || event.metaKey || event.ctrlKey) return;
       const key = KEYS.find((k) => k.press === event.key.toLowerCase());
       if (!key) return;
@@ -190,15 +200,15 @@ export function PianoKeyboard({ activity }: { activity: ActivityApi }) {
 
   /** Time at the instrument, which is the honest measure of practice. */
   useEffect(() => {
-    const timer = setInterval(() => {
+    const timer = every(() => {
       if (startedAt.current === null) return;
-      const minutes = Math.floor((Date.now() - startedAt.current) / 60_000);
+      const minutes = Math.floor((gameNow() - startedAt.current) / 60_000);
       if (minutes > reported.current) {
         reported.current = minutes;
         activity.report('minutes_practised', minutes);
       }
     }, 20_000);
-    return () => clearInterval(timer);
+    return () => cancel(timer);
   }, [activity]);
 
   // Release the audio hardware when the activity closes. Fire-and-forget: the
@@ -226,9 +236,7 @@ export function PianoKeyboard({ activity }: { activity: ActivityApi }) {
     key?.scrollIntoView({
       inline: 'center',
       block: 'nearest',
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
   }, [nextNote]);
 

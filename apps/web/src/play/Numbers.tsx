@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { useAutoFocusFirst } from '../tv';
@@ -118,8 +119,8 @@ export function NumbersGame({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     if (!verdict) return;
-    const timer = setTimeout(() => next(level), verdict === 'right' ? 500 : 1100);
-    return () => clearTimeout(timer);
+    const timer = later(() => next(level), verdict === 'right' ? 500 : 1100);
+    return () => cancel(timer);
   }, [verdict, level, next]);
 
   const best = activity.best('puzzles_solved');

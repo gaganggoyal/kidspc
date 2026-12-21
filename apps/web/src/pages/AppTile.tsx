@@ -64,6 +64,12 @@ export function shelve<T extends ShelfApp>(
  * `style={tileStyle(app.id)}`, because the two differ in what pressing does and
  * nothing else.
  */
+export function inputs(id: string) {
+  return ['typing', 'writer', 'code'].includes(id)
+    ? 'Keyboard · Touch keyboard'
+    : 'Remote · Touch · Keyboard';
+}
+
 export function TileFace({ app, note }: { app: ShelfApp; note?: React.ReactNode }) {
   return (
     <>
@@ -72,6 +78,7 @@ export function TileFace({ app, note }: { app: ShelfApp; note?: React.ReactNode 
       </span>
       <span className="tile-name">{app.name}</span>
       <span className="tile-line">{app.tagline}</span>
+      <small>{inputs(app.id)}</small>
       {note}
     </>
   );

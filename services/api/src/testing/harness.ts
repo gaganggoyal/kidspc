@@ -177,7 +177,7 @@ export async function createHarness(
       const res = await app.inject({
         method: 'PUT',
         url: `/v1/children/${childId}/policy`,
-        headers: json(token),
+        headers: { ...json(token), ...(await adultApproval(app, token)) },
         payload: {
           weeklyMinutes: null,
           allowedWindows: [],
@@ -211,4 +211,15 @@ export async function onboard(
   if (policy) await h.setPolicy(guardian, childId, policy);
   const kid = await h.childToken(guardian, childId, spec.pin);
   return { guardian, childId, kid };
+}
+
+export async function adultApproval(app: FastifyInstance, token: string) {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/adult',
+    headers: { authorization: 'Bearer ' + token },
+    payload: { password: 'a-long-enough-password', action: true },
+  });
+  if (response.statusCode !== 200) throw new Error(response.body);
+  return { 'x-adult-approval': response.json().approval as string };
 }

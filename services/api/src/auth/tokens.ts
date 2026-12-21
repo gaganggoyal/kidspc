@@ -4,7 +4,7 @@ import { ID_PREFIX, errors, newId } from '@kidpc/shared';
 import type { Config } from '../config.js';
 
 export type Principal =
-  | { kind: 'guardian'; guardianId: string }
+  | { kind: 'guardian'; guardianId: string; firstPassword?: boolean }
   | { kind: 'child'; childId: string; guardianId: string };
 
 const ISSUER = 'kidpc';
@@ -18,7 +18,7 @@ const ISSUER = 'kidpc';
 export async function signAccessToken(config: Config, principal: Principal): Promise<string> {
   const claims: Record<string, unknown> =
     principal.kind === 'guardian'
-      ? { typ: 'guardian' }
+      ? { typ: 'guardian', firstPassword: principal.firstPassword }
       : { typ: 'child', gdn: principal.guardianId };
 
   return new SignJWT(claims)
@@ -39,7 +39,11 @@ export async function verifyAccessToken(config: Config, token: string): Promise<
       algorithms: ['HS256'],
     });
     if (payload.typ === 'guardian') {
-      return { kind: 'guardian', guardianId: String(payload.sub) };
+      return {
+        kind: 'guardian',
+        guardianId: String(payload.sub),
+        ...(payload.firstPassword === true && { firstPassword: true }),
+      };
     }
     if (payload.typ === 'child' && typeof payload.gdn === 'string') {
       return { kind: 'child', childId: String(payload.sub), guardianId: payload.gdn };

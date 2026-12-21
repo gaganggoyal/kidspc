@@ -86,33 +86,21 @@ export function referralLink(publicUrl: string, code: string): string {
   return `${publicUrl.replace(/\/+$/, '')}/?ref=${encodeURIComponent(code)}`;
 }
 
-/**
- * The message that gets forwarded.
- *
- * Written to be pasted into a family WhatsApp group by a parent who is not
- * selling anything -- so it leads with what their own child did, mentions the
- * offer once, and is short enough to read without expanding.
- */
+/** Include a first name only with an explicit choice on the adult screen. */
 export function referralInviteText(input: {
   code: string;
   publicUrl: string;
   childName?: string | null;
-  /**
-   * The *total* free days the invited household gets, not the bonus alone.
-   * Comes from `trialDaysFor` so it cannot promise a trial on a plan that has
-   * none -- this module deliberately knows nothing about plans.
-   */
-  trialDays: number;
-}): string {
-  const who = input.childName ? `${input.childName} has` : 'The kids have';
+  includeName?: boolean;
+}) {
   return [
-    `${who} been using Online Kids PC on our TV — drawing, typing, little coding puzzles. No ads, and I set how long they get.`,
-    ``,
-    `If you want to try it, this link gives you ${input.trialDays} days free on the Lite plan instead of the usual week:`,
+    input.includeName && input.childName
+      ? input.childName + ' has tried the KidsPC arcade.'
+      : 'Try the KidsPC arcade.',
+    '19 free activities, no ads or chat.',
     referralLink(input.publicUrl, input.code),
   ].join('\n');
 }
-
 
 /**
  * A WhatsApp share URL. Plain wa.me rather than an SDK: no script to load, no

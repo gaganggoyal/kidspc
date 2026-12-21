@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { emailOutbox, guardians, planOrders } from './db/schema.js';
 import { sendPending } from './email/outbox.js';
 import { forget, RETENTION } from './retention.js';
-import { createHarness, type Harness, ist } from './testing/harness.js';
+import { adultApproval, createHarness, type Harness, ist } from './testing/harness.js';
 
 /**
  * The promises the privacy policy makes about what is kept, and for how long.
@@ -16,7 +16,8 @@ afterEach(async () => {
 });
 
 const db = () => h!.runtime.ctx.database.db;
-const letters = (to: string) => db().select().from(emailOutbox).where(eq(emailOutbox.toAddress, to));
+const letters = (to: string) =>
+  db().select().from(emailOutbox).where(eq(emailOutbox.toAddress, to));
 const guardianRow = (email: string) =>
   db().select().from(guardians).where(eq(guardians.email, email));
 
@@ -102,7 +103,7 @@ describe('erasing a household', () => {
     const erased = await h.app.inject({
       method: 'POST',
       url: '/v1/privacy/erase',
-      headers: { authorization: `Bearer ${token}` },
+      headers: { ...(await adultApproval(h.app, token)), authorization: `Bearer ${token}` },
     });
     expect(erased.statusCode).toBe(200);
 

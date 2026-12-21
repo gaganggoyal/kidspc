@@ -1,14 +1,6 @@
 import { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import {
-  AGE_BAND_SPECS,
-  CATALOG,
-  TRIAL_PLAN_ID,
-  challengeForWeek,
-  findApp,
-  localApps,
-  planById,
-} from '@kidpc/shared';
+import { AGE_BAND_SPECS, CATALOG, challengeForWeek, findApp, localApps } from '@kidpc/shared';
 import { DemoShell } from '../play/DemoShell';
 import { GAMES, GameSlot } from '../play/games';
 import { useSpatialNavigation } from '../tv';
@@ -63,7 +55,7 @@ export function TryIt() {
     const Game = app ? GAMES[app.id] : undefined;
     if (!app || !Game) return <Navigate to="/try" replace />;
     return (
-      <DemoShell appId={app.id} title={app.name}>
+      <DemoShell key={app.id} appId={app.id} title={app.name}>
         {(activity) => <GameSlot Game={Game} activity={activity} />}
       </DemoShell>
     );
@@ -130,15 +122,14 @@ export function TryIt() {
             </div>
           </section>
         ))}
-
       </main>
 
       <section className="band">
         <div className="home-section closing">
-          <h2>What an account adds</h2>
+          <h2>Family controls preview</h2>
           <p className="lede">
-            The activities are the easy half. The half that makes a computer safe to hand a child
-            is the part you cannot try on a page.
+            The free arcade is separate from timed KidsPC sessions. Limits apply only to those
+            sessions, not the whole browser.
           </p>
           <div className="duo">
             <div>
@@ -157,8 +148,7 @@ export function TryIt() {
             </div>
           </div>
           <Link to="/#plans" className="btn primary big" style={{ marginTop: 'var(--pad)' }}>
-            See the plans — {planById(TRIAL_PLAN_ID).name} is{' '}
-            {planById(TRIAL_PLAN_ID).trialDays} days free
+            Preview controls · Child profiles await verification
           </Link>
         </div>
       </section>

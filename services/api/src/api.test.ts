@@ -1,3 +1,4 @@
+import { adultApproval } from './testing/harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { desc, eq } from 'drizzle-orm';
@@ -705,7 +706,7 @@ describe('consent gate', () => {
     await app.inject({
       method: 'POST',
       url: `/v1/children/${child.id}/consent/revoke`,
-      headers: { authorization: `Bearer ${token}` },
+      headers: { ...(await adultApproval(app, token)), authorization: `Bearer ${token}` },
     });
 
     const current = await app.inject({
@@ -811,10 +812,13 @@ describe('a child at the screen', () => {
     });
     const sessionId = current.json().id;
 
-    advanceMinutes(20);
+    advanceMinutes(10);
+    await runtime.ctx.manager.heartbeat(sessionId, true);
+    advanceMinutes(10);
     const beat = await app.inject({
       method: 'POST',
       url: `/v1/sessions/${sessionId}/heartbeat`,
+      payload: { active: true },
       headers: asKid(),
     });
     expect(beat.statusCode).toBe(200);
@@ -855,10 +859,15 @@ describe('a child at the screen', () => {
     });
     const sessionId = current.json().id;
 
-    advanceMinutes(30); // past the 45-minute grant
+    for (let i = 0; i < 2; i++) {
+      advanceMinutes(10);
+      await runtime.ctx.manager.heartbeat(sessionId, true);
+    }
+    advanceMinutes(10); // past the 45-minute grant
     const beat = await app.inject({
       method: 'POST',
       url: `/v1/sessions/${sessionId}/heartbeat`,
+      payload: { active: true },
       headers: asKid(),
     });
     expect(beat.json().state).toBe('terminated');
@@ -883,14 +892,17 @@ describe('a child at the screen', () => {
     const put = await app.inject({
       method: 'PUT',
       url: `/v1/children/${childId}/policy`,
-      headers: { authorization: `Bearer ${guardianToken}` },
+      headers: {
+        ...(await adultApproval(app, guardianToken)),
+        authorization: `Bearer ${guardianToken}`,
+      },
       payload: {
         dailyMinutes: 30,
         weeklyMinutes: 180,
         allowedWindows: [{ days: [1, 2, 3, 4, 5], start: '16:00', end: '18:30' }],
         // A parent trying to grant a Coder app to a Builder is quietly dropped.
         allowedAppIds: ['scratch', 'paint', 'thonny'],
-        sessionSummaries: false,
+        sessionSummaries: true,
         idleTimeoutMinutes: 10,
       },
     });
@@ -938,6 +950,7 @@ describe('a child at the screen', () => {
     const res = await app.inject({
       method: 'POST',
       url: `/v1/sessions/${foreignSessionId}/heartbeat`,
+      payload: { active: true },
       headers: asKid(),
     });
     expect(res.statusCode).toBe(404);
@@ -969,7 +982,7 @@ describe('data rights', () => {
     const exported = await app.inject({
       method: 'GET',
       url: '/v1/privacy/export',
-      headers: { authorization: `Bearer ${token}` },
+      headers: { ...(await adultApproval(app, token)), authorization: `Bearer ${token}` },
     });
     expect(exported.statusCode).toBe(200);
     expect(exported.json().children).toHaveLength(1);
@@ -978,7 +991,7 @@ describe('data rights', () => {
     const erased = await app.inject({
       method: 'POST',
       url: '/v1/privacy/erase',
-      headers: { authorization: `Bearer ${token}` },
+      headers: { ...(await adultApproval(app, token)), authorization: `Bearer ${token}` },
     });
     expect(erased.statusCode).toBe(200);
 
@@ -1068,7 +1081,10 @@ describe('egress policy (control plane for the proxy)', () => {
     await app.inject({
       method: 'PUT',
       url: `/v1/children/${childId}/policy`,
-      headers: { authorization: `Bearer ${guardianToken}` },
+      headers: {
+        ...(await adultApproval(app, guardianToken)),
+        authorization: `Bearer ${guardianToken}`,
+      },
       payload: {
         dailyMinutes: 45,
         weeklyMinutes: null,

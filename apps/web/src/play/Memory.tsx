@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { useAutoFocusFirst } from '../tv';
@@ -16,10 +17,7 @@ import { shuffle } from './random';
  * "game" rather than "learning" -- and holding four things in your head while
  * you look for a fifth is most of what school asks of a seven-year-old.
  */
-const FACES = [
-  '🦊', '🐼', '🐸', '🦁', '🐙', '🦉', '🐢', '🦜',
-  '🐝', '🦋', '🐬', '🦔', '🐧', '🐿️',
-];
+const FACES = ['🦊', '🐼', '🐸', '🦁', '🐙', '🦉', '🐢', '🦜', '🐝', '🦋', '🐬', '🦔', '🐧', '🐿️'];
 
 interface Board {
   /** Pairs, so the grid has twice this many cards. */
@@ -79,7 +77,7 @@ export function MemoryGame({ activity }: { activity: ActivityApi }) {
     const same = cards[a]!.face === cards[b]!.face;
     const lastPair = same && cards.filter((c) => !c.matched).length === 2;
 
-    const timer = setTimeout(
+    const timer = later(
       () => {
         if (same) {
           setCards((current) =>
@@ -98,7 +96,7 @@ export function MemoryGame({ activity }: { activity: ActivityApi }) {
       },
       same ? 320 : 900,
     );
-    return () => clearTimeout(timer);
+    return () => cancel(timer);
   }, [facingUp, cards, activity, boardIndex]);
 
   const flip = (index: number) => {

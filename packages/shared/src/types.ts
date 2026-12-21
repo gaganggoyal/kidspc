@@ -131,6 +131,10 @@ export interface SessionView {
   state: SessionState;
   delivery: Delivery;
   deadline: string;
+  householdId: string;
+  idleTimeoutMinutes: number;
+  idleDeadline: string;
+  endReason: string | null;
   grantedMinutes: number;
   remainingMinutes: number;
   autoLaunchAppId: string | null;
@@ -170,6 +174,7 @@ export type AuditAction =
   | 'consent.revoke'
   | 'policy.update'
   | 'session.start'
+  | 'session.acknowledged'
   | 'session.end'
   | 'session.denied'
   | 'data.export'

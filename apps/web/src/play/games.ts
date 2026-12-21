@@ -1,4 +1,5 @@
-import { createElement, lazy, Suspense } from 'react';
+import { disposeGame } from './gameTime';
+import { createElement, lazy, Suspense, useEffect } from 'react';
 import type { ActivityApi } from './ActivityShell';
 
 /**
@@ -67,6 +68,7 @@ export function preloadGames(ids: readonly string[]): void {
 
 /** A game in its slot, with a placeholder the size of a game while it loads. */
 export function GameSlot({ Game, activity }: { Game: Game; activity: ActivityApi }) {
+  useEffect(() => disposeGame, []);
   return createElement(
     Suspense,
     { fallback: createElement('div', { className: 'skeleton game-loading', 'aria-busy': true }) },

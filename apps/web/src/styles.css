@@ -3647,3 +3647,19 @@ input.code-input {
   .safety-glyph { grid-row: span 2; margin: 2px 0 0; font-size: 1.5rem; }
   .safety-item h3 { margin-bottom: 2px; }
 }
+
+/* Keep both edges of the ring inside clipped tiles and scrolling sheets. */
+html body :focus-visible,html[data-input="key"] body :focus {
+  outline: 4px solid #102244 !important;
+  outline-offset: -4px !important;
+  box-shadow: inset 0 0 0 7px white !important;
+  scroll-margin: 1rem;
+}
+.paint-surface {position:relative;min-width:0;min-height:160px}
+.paint-surface i {display:none;position:absolute;transform:translate(-50%,-50%);border-radius:50%;outline:2px solid white;box-shadow:0 0 0 5px black;pointer-events:none}
+.paint-canvas:focus+i {display:block}
+.paint-tools .swatches {grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
+.paint-tools .swatch {aspect-ratio:auto;min-height:44px;border-radius:12px;font-size:.78em;flex-direction:column;gap:2px;padding:6px}
+.swatch span {width:80%;height:.65em;border-radius:8px;border:1px solid #666}
+.paint-tools .chip {padding:8px}
+@media(max-width:760px){.paint-surface{order:-1}}

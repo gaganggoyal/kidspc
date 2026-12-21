@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 
@@ -22,15 +23,30 @@ const COLOURS = [
   '#ffffff',
 ];
 
+const NAMES = [
+  'Black',
+  'Red',
+  'Orange',
+  'Yellow',
+  'Green',
+  'Blue',
+  'Purple',
+  'Pink',
+  'Brown',
+  'White',
+];
+const BRUSHES = ['Fine', 'Small', 'Medium', 'Large'];
 const SIZES = [4, 10, 20, 36];
-const STORAGE_KEY = 'kidpc.paint.v1';
+import { draftKey, useDraft, saveError } from './drafts';
 
 export function PaintCanvas({ activity }: { activity: ActivityApi }) {
+  const key = draftKey('paint', activity);
+  const draft = useDraft(key);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const strokes = useRef(0);
   const sized = useRef(false);
-  const savedFor = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedFor = useRef<ReturnType<typeof later> | null>(null);
   const [colour, setColour] = useState(COLOURS[0]!);
   const [size, setSize] = useState(SIZES[1]!);
   const [saved, setSaved] = useState(false);
@@ -92,19 +108,27 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
 
     // Fires once on observe, which is what does the initial sizing.
     const observer = new ResizeObserver(fit);
+    fit();
     observer.observe(canvas);
     // A window dragged to a monitor of a different density changes the ratio
     // without changing the CSS box, so ResizeObserver never hears about it.
     window.addEventListener('resize', fit);
 
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = localStorage.getItem(key);
       if (stored) {
         const image = new Image();
         image.onload = () => {
           const ctx = context();
           const rect = canvas.getBoundingClientRect();
-          if (ctx && rect.width > 0) ctx.drawImage(image, 0, 0, rect.width, rect.height);
+          if (
+            ctx &&
+            canvasRef.current === canvas &&
+            !strokes.current &&
+            !drawing.current &&
+            rect.width > 0
+          )
+            ctx.drawImage(image, 0, 0, rect.width, rect.height);
         };
         image.src = stored;
       }
@@ -115,9 +139,9 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', fit);
-      if (savedFor.current) clearTimeout(savedFor.current);
+      if (savedFor.current) cancel(savedFor.current);
     };
-  }, [fit]);
+  }, [fit, key]);
 
   const positionOf = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -142,6 +166,7 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
     ctx.lineWidth = size;
     ctx.lineTo(x, y);
     ctx.stroke();
+    remember();
   };
 
   const stop = () => {
@@ -152,16 +177,47 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
     if (strokes.current % 10 === 0) activity.report('score', strokes.current);
   };
 
-  const save = useCallback(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, canvasRef.current?.toDataURL('image/png') ?? '');
-      setSaved(true);
-      if (savedFor.current) clearTimeout(savedFor.current);
-      savedFor.current = setTimeout(() => setSaved(false), 2000);
-    } catch {
-      // Storage full or unavailable. Not worth interrupting a child over.
+  function remember() {
+    const canvas = canvasRef.current;
+    if (canvas) draft.edit(() => canvas.toDataURL('image/png'));
+  }
+  function save() {
+    remember();
+    draft.flush();
+    setSaved(true);
+    if (savedFor.current) cancel(savedFor.current);
+    savedFor.current = later(() => setSaved(false), 2000);
+  }
+
+  const [point, setPoint] = useState({ x: 50, y: 50 });
+  function stamp(e: React.KeyboardEvent<HTMLCanvasElement>) {
+    const dx = e.key === 'ArrowLeft' ? -4 : e.key === 'ArrowRight' ? 4 : 0;
+    const dy = e.key === 'ArrowUp' ? -4 : e.key === 'ArrowDown' ? 4 : 0;
+    if (dx || dy) {
+      const x = point.x + dx,
+        y = point.y + dy;
+      if (x < 0 || x > 100 || y < 0 || y > 100) return;
+      e.preventDefault();
+      setPoint({ x, y });
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const ctx = context();
+      if (!ctx) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.arc(
+        (rect.width * point.x) / 100,
+        (rect.height * point.y) / 100,
+        size / 2,
+        0,
+        2 * Math.PI,
+      );
+      ctx.fill();
+      strokes.current++;
+      remember();
     }
-  }, []);
+  }
 
   const clear = () => {
     const canvas = canvasRef.current;
@@ -173,58 +229,77 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
     // Forget the saved copy too. "Start again" that comes back on the next
     // reload is not starting again, and a child cannot be expected to work out
     // that they also had to press Save on an empty canvas.
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Nothing to forget if storage was never available.
-    }
+    draft.clear();
   };
 
   return (
     <div className="paint-layout">
       <div className="paint-tools">
         <div className="swatches" role="group" aria-label="Colours">
-          {COLOURS.map((c) => (
+          {COLOURS.map((c, i) => (
             <button
               key={c}
               className="swatch"
-              style={{ background: c }}
-              aria-label={`Colour ${c}`}
+              aria-label={NAMES[i]}
               aria-pressed={colour === c}
               onClick={() => setColour(c)}
-            />
+            >
+              <span style={{ background: c }} />
+              {NAMES[i]}
+            </button>
           ))}
         </div>
         <div className="chips" role="group" aria-label="Brush size">
-          {SIZES.map((s) => (
-            <button key={s} className="chip" aria-pressed={size === s} onClick={() => setSize(s)}>
-              <span className="dot" style={{ width: s, height: s, background: 'currentColor' }} />
+          {SIZES.map((s, i) => (
+            <button
+              aria-label={BRUSHES[i] + ' brush'}
+              key={s}
+              className="chip"
+              aria-pressed={size === s}
+              onClick={() => setSize(s)}
+            >
+              {BRUSHES[i]}
             </button>
           ))}
         </div>
         <div className="row">
           <button className="primary" onClick={save}>
-            {saved ? 'Saved!' : 'Save'}
+            {saved && !draft.failure ? 'Saved!' : 'Save'}
           </button>
           <button onClick={clear}>Start again</button>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
-          Your picture is kept on this device only.
+          Arrows move. OK stamps. Move past an edge for tools. Saves here only.
+          {draft.failure && <strong role="alert">{saveError}</strong>}
         </p>
       </div>
 
-      <canvas
-        ref={canvasRef}
-        className="paint-canvas"
-        onPointerDown={start}
-        onPointerMove={move}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        // A touch taken over by a system gesture ends here and nowhere else;
-        // without it the stroke stays open and the next tap continues the line.
-        onPointerCancel={stop}
-        aria-label="Drawing area"
-      />
+      <div className="paint-surface">
+        <canvas
+          tabIndex={0}
+          onKeyDown={stamp}
+          ref={canvasRef}
+          className="paint-canvas"
+          onPointerDown={start}
+          onPointerMove={move}
+          onPointerUp={stop}
+          onPointerLeave={stop}
+          // A touch taken over by a system gesture ends here and nowhere else;
+          // without it the stroke stays open and the next tap continues the line.
+          onPointerCancel={stop}
+          aria-label="Drawing area"
+        />
+        <i
+          aria-hidden="true"
+          style={{
+            left: point.x + '%',
+            top: point.y + '%',
+            background: colour,
+            width: size,
+            height: size,
+          }}
+        />
+      </div>
     </div>
   );
 }

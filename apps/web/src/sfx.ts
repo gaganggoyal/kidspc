@@ -125,3 +125,8 @@ export function useSound(): [on: boolean, toggle: () => void] {
   const toggle = useCallback(() => setMuted(!muted), []);
   return [on, toggle];
 }
+
+export function stopSounds() {
+  void context?.close().catch(() => {});
+  context = null;
+}

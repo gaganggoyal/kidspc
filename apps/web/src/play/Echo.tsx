@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { sfx } from '../sfx';
@@ -34,17 +35,17 @@ export function EchoGame({ activity }: { activity: ActivityApi }) {
   const bestRef = useRef(activity.best('level') ?? 0);
   const [best, setBest] = useState(bestRef.current);
   const [record, setRecord] = useState(false);
-  const flashTimer = useRef<ReturnType<typeof setTimeout>>();
+  const flashTimer = useRef<ReturnType<typeof later>>();
 
   const flash = useCallback((dir: Dir, ms: number) => {
     const pad = PADS.find((p) => p.dir === dir)!;
     sfx.note(pad.hz, ms / 1000);
     setLit(dir);
-    clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setLit(null), ms);
+    cancel(flashTimer.current);
+    flashTimer.current = later(() => setLit(null), ms);
   }, []);
 
-  useEffect(() => () => clearTimeout(flashTimer.current), []);
+  useEffect(() => () => cancel(flashTimer.current), []);
 
   // Play the sequence back. A little quicker as it grows, so a long run is a
   // test of memory rather than of patience.
@@ -52,9 +53,9 @@ export function EchoGame({ activity }: { activity: ActivityApi }) {
     if (phase !== 'showing') return;
     const on = Math.max(260, 560 - sequence.length * 22);
     const gap = Math.round(on * 0.45);
-    const timers = sequence.map((dir, i) => setTimeout(() => flash(dir, on), 700 + i * (on + gap)));
+    const timers = sequence.map((dir, i) => later(() => flash(dir, on), 700 + i * (on + gap)));
     timers.push(
-      setTimeout(
+      later(
         () => {
           setPosition(0);
           setPhase('input');
@@ -62,7 +63,7 @@ export function EchoGame({ activity }: { activity: ActivityApi }) {
         700 + sequence.length * (on + gap),
       ),
     );
-    return () => timers.forEach(clearTimeout);
+    return () => timers.forEach(cancel);
   }, [phase, sequence, flash]);
 
   const start = () => {
@@ -77,7 +78,7 @@ export function EchoGame({ activity }: { activity: ActivityApi }) {
       flash(dir, 240);
       if (dir !== sequence[position]) {
         const reached = sequence.length - 1;
-        setTimeout(() => sfx.miss(), 120);
+        later(() => sfx.miss(), 120);
         setRecord(reached > bestRef.current);
         if (reached > bestRef.current) bestRef.current = reached;
         setBest(bestRef.current);
@@ -88,7 +89,7 @@ export function EchoGame({ activity }: { activity: ActivityApi }) {
       if (position + 1 === sequence.length) {
         setPhase('showing');
         setSequence((s) => [...s, randomDir()]);
-        if (sequence.length % 5 === 0) setTimeout(() => sfx.win(), 300);
+        if (sequence.length % 5 === 0) later(() => sfx.win(), 300);
       } else {
         setPosition(position + 1);
       }

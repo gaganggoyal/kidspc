@@ -3,16 +3,17 @@ import { Link } from 'react-router-dom';
 import {
   CATALOG,
   PRODUCT_NAME,
-  TRIAL_PLAN_ID,
   appsForBand,
-  planById,
   referralCodeFor,
   referralInviteText,
   referralLink,
-  trialDaysFor,
   whatsappShareUrl,
 } from '@kidpc/shared';
 import { ApiError, type ChildDto, type HouseholdDto, type PolicyDto, api } from '../api';
+import { AdultGate, useApproval } from './AdultGate';
+import { SampleHousehold } from './SampleHousehold';
+import { endings } from '../session';
+import { clearCreativeFiles } from '../play/drafts';
 import { AVATARS } from './Household';
 
 interface UsageDto {
@@ -28,8 +29,22 @@ interface UsageDto {
 }
 
 export function ParentDashboard() {
+  const [profile, setProfile] = useState<string | null>(null);
+  return (
+    <AdultGate key={profile}>
+      <Dashboard profile={profile} switchTo={setProfile} />
+    </AdultGate>
+  );
+}
+function Dashboard({
+  profile,
+  switchTo,
+}: {
+  profile: string | null;
+  switchTo: (id: string) => void;
+}) {
   const [household, setHousehold] = useState<HouseholdDto | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(profile);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -47,12 +62,20 @@ export function ParentDashboard() {
     void load();
   }, [load]);
 
-  if (error) return <div className="page"><div className="notice bad">{error}</div></div>;
-  if (!household) return <div className="page"><div className="skeleton" style={{ height: 240 }} /></div>;
+  if (error)
+    return (
+      <div className="page">
+        <div className="notice bad">{error}</div>
+      </div>
+    );
+  if (!household)
+    return (
+      <div className="page">
+        <div className="skeleton" style={{ height: 240 }} />
+      </div>
+    );
 
   const child = household.children.find((c) => c.id === selected) ?? null;
-  // Named in the message a parent forwards, because "Meera has been using it"
-  // is a recommendation and "a family has been using it" is an advertisement.
   const firstChildName = household.children.find((c) => !c.archivedAt)?.displayName ?? null;
 
   return (
@@ -69,6 +92,16 @@ export function ParentDashboard() {
         </Link>
       </div>
 
+      <p>
+        Limits apply to timed KidsPC sessions only. The public free arcade and other browser pages
+        stay separate.
+      </p>
+      <SampleHousehold />
+      <p>
+        {household.verification
+          ? 'Development only. Use fictional profiles. No real parental verification is available.'
+          : 'Parent verification is unavailable. Child profiles are paused. Please keep child details private.'}
+      </p>
       <div className="chips">
         {household.children
           .filter((c) => !c.archivedAt)
@@ -77,18 +110,22 @@ export function ParentDashboard() {
               key={c.id}
               className="chip"
               aria-pressed={c.id === selected}
-              onClick={() => setSelected(c.id)}
+              onClick={() => {
+                if (selected !== c.id) switchTo(c.id);
+              }}
             >
               <span aria-hidden="true">{AVATARS[c.avatarId] ?? '🦊'}</span>
               {c.displayName}
             </button>
           ))}
-        <button className="chip" onClick={() => setAdding(true)}>
-          + Add a child
-        </button>
+        {household.verification && (
+          <button className="chip" onClick={() => setAdding(true)}>
+            Add fictional test profile
+          </button>
+        )}
       </div>
 
-      {adding && (
+      {adding && household.verification && (
         <AddChild
           onDone={async () => {
             setAdding(false);
@@ -98,7 +135,14 @@ export function ParentDashboard() {
         />
       )}
 
-      {child && <ChildPanel key={child.id} child={child} onChanged={load} />}
+      {child && (
+        <ChildPanel
+          verification={household.verification}
+          key={child.id}
+          child={child}
+          onChanged={load}
+        />
+      )}
 
       <ReferPanel guardianId={household.guardian.id} childName={firstChildName} />
 
@@ -237,16 +281,29 @@ function AddChild({ onDone, onCancel }: { onDone: () => void; onCancel: () => vo
 
 // ---------------------------------------------------------------------------
 
-function ChildPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Promise<void> }) {
+function ChildPanel({
+  verification,
+  child,
+  onChanged,
+}: {
+  verification: HouseholdDto['verification'];
+  child: ChildDto;
+  onChanged: () => Promise<void>;
+}) {
+  const [revision, bump] = useState(0);
   const [usage, setUsage] = useState<UsageDto | null>(null);
 
   useEffect(() => {
-    void api<UsageDto>(`/children/${child.id}/usage`).then(setUsage).catch(() => setUsage(null));
-  }, [child.id]);
+    void api<UsageDto>(`/children/${child.id}/usage`)
+      .then(setUsage)
+      .catch(() => setUsage(null));
+  }, [child]);
 
   return (
     <div className="stack">
-      {!child.consentGranted && <ConsentPanel child={child} onGranted={onChanged} />}
+      {verification && !child.consentGranted && (
+        <ConsentPanel method={verification} child={child} onGranted={onChanged} />
+      )}
 
       <div className="card stack">
         <div className="spread">
@@ -273,13 +330,40 @@ function ChildPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Pr
                 );
               })}
             </div>
-            <div className="small muted">Last 14 days</div>
+            <details>
+              <summary>Daily minutes over the last 14 days</summary>
+              <ul>
+                {usage.history.map((d) => (
+                  <li key={d.dayKey}>
+                    {d.dayKey} · {d.minutes} min
+                  </li>
+                ))}
+              </ul>
+            </details>
+            {child.policy.sessionSummaries && (
+              <>
+                <h3>Recent sessions · last activity</h3>
+                <ul>
+                  {usage.sessions.map((s) => (
+                    <li key={s.id}>
+                      {new Date(s.startedAt).toLocaleDateString()} ·{' '}
+                      {CATALOG.find((app) => app.id === s.app)?.name ?? 'Desktop'} · {s.minutes} min
+                      · {s.endReason ? endings[s.endReason] : 'In progress'}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </>
         )}
       </div>
 
-      <PolicyEditor child={child} onSaved={onChanged} />
-      <ResetPanel child={child} onChanged={onChanged} />
+      <PolicyEditor
+        key={JSON.stringify(child.policy) + revision}
+        child={child}
+        onSaved={onChanged}
+      />
+      <ResetPanel onReset={() => bump((r) => r + 1)} child={child} onChanged={onChanged} />
     </div>
   );
 }
@@ -294,20 +378,63 @@ function ChildPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Pr
  * actually destroy something ask for confirmation -- putting a dialog in front
  * of every action teaches people to click through dialogs.
  */
-function ResetPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Promise<void> }) {
+function ResetPanel({
+  onReset,
+  child,
+  onChanged,
+}: {
+  onReset: () => void;
+  child: ChildDto;
+  onChanged: () => Promise<void>;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newPin, setNewPin] = useState('');
 
+  const approve = useApproval();
+  const [stop, setStop] = useState('');
+  const [ack, setAck] = useState('');
+  useEffect(() => {
+    if (!stop) return;
+    let cancelled = false;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      if (++attempts > 20) {
+        clearInterval(timer);
+        setAck('Stopped on the server. TV confirmation has not arrived.');
+        return;
+      }
+      const status = await api<{ acknowledged: boolean }>('/stops/' + stop).catch(() => null);
+      if (!cancelled && status?.acknowledged) {
+        setAck('TV confirmed play has stopped.');
+        clearInterval(timer);
+      }
+    }, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [stop]);
   const reset = async (scope: string, body: Record<string, unknown> = {}) => {
     setBusy(scope);
     setError(null);
     try {
-      await api(`/children/${child.id}/reset`, { method: 'POST', body: { scope, ...body } });
+      const approval = scope === 'session' ? undefined : await approve('Confirm reset of ' + scope);
+      if (approval === null) return;
+      const result = await api<{ stoppedId: string | null }>(`/children/${child.id}/reset`, {
+        approval,
+        method: 'POST',
+        body: { scope, ...body },
+      });
+      if (scope === 'session') {
+        setStop(result.stoppedId ?? '');
+        setAck(result.stoppedId ? 'Stop sent. Waiting for the TV…' : 'No active session.');
+      }
       setDone(scope);
       setTimeout(() => setDone(null), 3000);
       await onChanged();
+      if (scope === 'limits') onReset();
     } catch (cause) {
       setError(
         cause instanceof ApiError
@@ -333,8 +460,8 @@ function ResetPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Pr
         <div className="reset-item">
           <strong>Limits look wrong</strong>
           <p className="small muted">
-            Puts screen time, allowed hours and apps back to what we recommend for a{' '}
-            {child.age}-year-old.
+            Puts screen time, allowed hours and apps back to what we recommend for a {child.age}
+            -year-old.
           </p>
           <button onClick={() => void reset('limits')} disabled={busy !== null}>
             {label('limits', 'Reset to recommended')}
@@ -344,7 +471,8 @@ function ResetPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Pr
         <div className="reset-item">
           <strong>{child.displayName} is still on the computer</strong>
           <p className="small muted">
-            Ends the session on their screen straight away. Their saved work is kept.
+            An online TV checks every two seconds. Saved work stays on the device.
+            <span role="status">{ack}</span>
           </p>
           <button onClick={() => void reset('session')} disabled={busy !== null}>
             {label('session', 'Stop their session now')}
@@ -413,7 +541,15 @@ function ResetPanel({ child, onChanged }: { child: ChildDto; onChanged: () => Pr
 
 // ---------------------------------------------------------------------------
 
-function ConsentPanel({ child, onGranted }: { child: ChildDto; onGranted: () => Promise<void> }) {
+function ConsentPanel({
+  method,
+  child,
+  onGranted,
+}: {
+  method: NonNullable<HouseholdDto['verification']>;
+  child: ChildDto;
+  onGranted: () => Promise<void>;
+}) {
   const [challenge, setChallenge] = useState<{
     challengeId: string;
     instructions: string;
@@ -431,7 +567,7 @@ function ConsentPanel({ child, onGranted }: { child: ChildDto; onGranted: () => 
       setChallenge(
         await api(`/children/${child.id}/consent/start`, {
           method: 'POST',
-          body: { method: 'dev_mock', scopes: ['account', 'progress'] },
+          body: { method, scopes: ['account', 'progress'] },
         }),
       );
     } catch (cause) {
@@ -464,8 +600,8 @@ function ConsentPanel({ child, onGranted }: { child: ChildDto; onGranted: () => 
     <div className="notice stack">
       <h2 style={{ margin: 0 }}>{child.displayName} needs your approval</h2>
       <p style={{ margin: 0 }}>
-        Indian law requires a verified parent or guardian to approve an account for anyone under
-        18 before it can be used. This is a one-time check.
+        Indian law requires a verified parent or guardian to approve an account for anyone under 18
+        before it can be used. This is a one-time check.
       </p>
 
       {!challenge ? (
@@ -511,6 +647,7 @@ function ConsentPanel({ child, onGranted }: { child: ChildDto; onGranted: () => 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function PolicyEditor({ child, onSaved }: { child: ChildDto; onSaved: () => Promise<void> }) {
+  const approve = useApproval();
   const [policy, setPolicy] = useState<PolicyDto>(child.policy);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -524,7 +661,10 @@ function PolicyEditor({ child, onSaved }: { child: ChildDto; onSaved: () => Prom
     setBusy(true);
     setError(null);
     try {
+      const approval = await approve('Confirm new limits');
+      if (!approval) return;
       await api(`/children/${child.id}/policy`, {
+        approval,
         method: 'PUT',
         body: {
           dailyMinutes: policy.dailyMinutes,
@@ -557,7 +697,10 @@ function PolicyEditor({ child, onSaved }: { child: ChildDto; onSaved: () => Prom
   const addWindow = () =>
     setPolicy((p) => ({
       ...p,
-      allowedWindows: [...p.allowedWindows, { days: [1, 2, 3, 4, 5], start: '16:00', end: '18:30' }],
+      allowedWindows: [
+        ...p.allowedWindows,
+        { days: [1, 2, 3, 4, 5], start: '16:00', end: '18:30' },
+      ],
     }));
 
   return (
@@ -719,12 +862,15 @@ function PolicyEditor({ child, onSaved }: { child: ChildDto; onSaved: () => Prom
         <button className="primary" onClick={() => void save()} disabled={busy}>
           {busy ? 'Saving…' : 'Save limits'}
         </button>
-        {saved && <span className="muted small">Saved.</span>}
+        {JSON.stringify(policy) !== JSON.stringify(child.policy) ? (
+          <span>Unsaved changes</span>
+        ) : (
+          saved && <span>Saved.</span>
+        )}
       </div>
     </div>
   );
 }
-
 
 // ---------------------------------------------------------------------------
 
@@ -744,20 +890,18 @@ function PolicyEditor({ child, onSaved }: { child: ChildDto; onSaved: () => Prom
 function ReferPanel({ guardianId, childName }: { guardianId: string; childName: string | null }) {
   const [copied, setCopied] = useState(false);
   const code = referralCodeFor(guardianId);
-  // The offer is Lite's, because Lite is the only plan with a trial to extend.
-  const trialPlan = planById(TRIAL_PLAN_ID);
-  const invitedTrialDays = trialDaysFor(trialPlan, { referred: true });
+  const [includeName, setIncludeName] = useState(false);
   const link = referralLink(window.location.origin, code);
   const message = referralInviteText({
     code,
     publicUrl: window.location.origin,
     childName,
-    trialDays: invitedTrialDays,
+    includeName,
   });
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(message);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -781,12 +925,18 @@ function ReferPanel({ guardianId, childName }: { guardianId: string; childName: 
 
   return (
     <div className="card stack" id="refer">
-      <h2 style={{ margin: 0 }}>Give a month, get a month</h2>
-      <p className="muted" style={{ margin: 0 }}>
-        A family who joins on your link starts {trialPlan.name} with {invitedTrialDays} free days
-        instead of {trialPlan.trialDays}. Once they stay, your next month is on us.
-      </p>
-
+      <h2>Invite another grown-up to the free arcade</h2>
+      {childName && (
+        <label>
+          <input
+            type="checkbox"
+            checked={includeName}
+            onChange={(e) => setIncludeName(e.target.checked)}
+          />{' '}
+          Include first name
+        </label>
+      )}
+      <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{message}</p>
       <div className="refer-code">
         <span className="muted small">Your link</span>
         <code>{link}</code>
@@ -796,12 +946,12 @@ function ReferPanel({ guardianId, childName }: { guardianId: string; childName: 
         <button className="primary" onClick={() => void share()}>
           Share it
         </button>
-        <button onClick={() => void copy()}>{copied ? 'Copied ✓' : 'Copy the link'}</button>
+        <button onClick={() => void copy()}>{copied ? 'Copied ✓' : 'Copy message'}</button>
       </div>
 
       <p className="small muted" style={{ margin: 0 }}>
-        Nothing about your child is in the link — only the code {code}, which tells us whose month
-        to credit. We cannot tell whether you have shared it until someone uses it.
+        Nothing about your child is in the link — only the code {code}, which identifies the
+        inviting account. We cannot tell whether you have shared it until someone uses it.
       </p>
     </div>
   );
@@ -810,12 +960,26 @@ function ReferPanel({ guardianId, childName }: { guardianId: string; childName: 
 // ---------------------------------------------------------------------------
 
 function PrivacyPanel() {
+  const approve = useApproval();
+  const [notice, setNotice] = useState('');
+  const clear = async () => {
+    if (!(await approve('Clear local creative files for all profiles and guests on this device')))
+      return;
+    try {
+      clearCreativeFiles();
+      setNotice('Local drawings, code and stories cleared.');
+    } catch {
+      setNotice('Browser storage could not be cleared.');
+    }
+  };
   const [busy, setBusy] = useState(false);
 
   const exportData = async () => {
     setBusy(true);
     try {
-      const data = await api<unknown>('/privacy/export');
+      const approval = await approve('Confirm household export');
+      if (!approval) return;
+      const data = await api<unknown>('/privacy/export', { approval });
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -823,6 +987,8 @@ function PrivacyPanel() {
       link.download = 'kidpc-data-export.json';
       link.click();
       URL.revokeObjectURL(url);
+    } catch {
+      setNotice('Export failed. Try again.');
     } finally {
       setBusy(false);
     }
@@ -831,10 +997,17 @@ function PrivacyPanel() {
   const erase = async () => {
     // Irreversible and immediate, so the confirmation spells out what goes.
     const confirmed = window.confirm(
-      'This permanently deletes your account, every child profile, and all saved work. It cannot be undone. Continue?',
+      'This permanently deletes your account, every child profile and server records. Creative files stay on each device. It cannot be undone. Continue?',
     );
     if (!confirmed) return;
-    await api('/privacy/erase', { method: 'POST' });
+    const approval = await approve('Confirm permanent account deletion');
+    if (!approval) return;
+    try {
+      await api('/privacy/erase', { approval, method: 'POST' });
+    } catch {
+      setNotice('Deletion failed. Try again.');
+      return;
+    }
     window.location.href = '/';
   };
 
@@ -842,9 +1015,11 @@ function PrivacyPanel() {
     <div className="card stack">
       <h2 style={{ margin: 0 }}>Your data</h2>
       <p className="muted" style={{ margin: 0 }}>
-        You can take everything with you or delete it entirely, at any time, without asking us.
+        Export and deletion cover server data. Clear local creative files separately on each device.
       </p>
       <div className="row">
+        <button onClick={() => void clear()}>Clear creative files on this device</button>
+        <span role="status">{notice}</span>
         <button onClick={() => void exportData()} disabled={busy}>
           Download my data
         </button>

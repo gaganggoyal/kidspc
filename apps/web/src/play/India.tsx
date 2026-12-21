@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { useAutoFocusFirst } from '../tv';
@@ -30,32 +31,87 @@ interface State {
 const STATES: State[] = [
   { name: 'Andhra Pradesh', capital: 'Amaravati' },
   { name: 'Arunachal Pradesh', capital: 'Itanagar' },
-  { name: 'Assam', capital: 'Dispur', landmark: 'Kaziranga, where the one-horned rhinos live', glyph: '🦏' },
-  { name: 'Bihar', capital: 'Patna', landmark: 'Nalanda, one of the oldest universities on earth', glyph: '📜' },
+  {
+    name: 'Assam',
+    capital: 'Dispur',
+    landmark: 'Kaziranga, where the one-horned rhinos live',
+    glyph: '🦏',
+  },
+  {
+    name: 'Bihar',
+    capital: 'Patna',
+    landmark: 'Nalanda, one of the oldest universities on earth',
+    glyph: '📜',
+  },
   { name: 'Chhattisgarh', capital: 'Raipur' },
   { name: 'Goa', capital: 'Panaji', landmark: 'The Basilica of Bom Jesus', glyph: '⛪' },
-  { name: 'Gujarat', capital: 'Gandhinagar', landmark: 'The white salt desert of the Rann of Kutch', glyph: '🏜️' },
+  {
+    name: 'Gujarat',
+    capital: 'Gandhinagar',
+    landmark: 'The white salt desert of the Rann of Kutch',
+    glyph: '🏜️',
+  },
   { name: 'Haryana', capital: 'Chandigarh' },
-  { name: 'Himachal Pradesh', capital: 'Shimla', landmark: 'The toy train that climbs to Shimla', glyph: '🚂' },
+  {
+    name: 'Himachal Pradesh',
+    capital: 'Shimla',
+    landmark: 'The toy train that climbs to Shimla',
+    glyph: '🚂',
+  },
   { name: 'Jharkhand', capital: 'Ranchi' },
   { name: 'Karnataka', capital: 'Bengaluru', landmark: 'Mysore Palace', glyph: '🏰' },
-  { name: 'Kerala', capital: 'Thiruvananthapuram', landmark: 'The backwaters and their houseboats', glyph: '🛶' },
+  {
+    name: 'Kerala',
+    capital: 'Thiruvananthapuram',
+    landmark: 'The backwaters and their houseboats',
+    glyph: '🛶',
+  },
   { name: 'Madhya Pradesh', capital: 'Bhopal', landmark: 'The Sanchi Stupa', glyph: '🛕' },
   { name: 'Maharashtra', capital: 'Mumbai', landmark: 'The Gateway of India', glyph: '🏛️' },
-  { name: 'Manipur', capital: 'Imphal', landmark: 'Loktak, the lake with floating islands', glyph: '🏞️' },
-  { name: 'Meghalaya', capital: 'Shillong', landmark: 'Living root bridges grown from trees', glyph: '🌳' },
+  {
+    name: 'Manipur',
+    capital: 'Imphal',
+    landmark: 'Loktak, the lake with floating islands',
+    glyph: '🏞️',
+  },
+  {
+    name: 'Meghalaya',
+    capital: 'Shillong',
+    landmark: 'Living root bridges grown from trees',
+    glyph: '🌳',
+  },
   { name: 'Mizoram', capital: 'Aizawl' },
   { name: 'Nagaland', capital: 'Kohima' },
   { name: 'Odisha', capital: 'Bhubaneswar', landmark: 'The Sun Temple at Konark', glyph: '☀️' },
   { name: 'Punjab', capital: 'Chandigarh', landmark: 'The Golden Temple at Amritsar', glyph: '🕌' },
-  { name: 'Rajasthan', capital: 'Jaipur', landmark: 'Hawa Mahal, the palace of winds', glyph: '🏯' },
-  { name: 'Sikkim', capital: 'Gangtok', landmark: 'Kanchenjunga, the highest peak in India', glyph: '🏔️' },
-  { name: 'Tamil Nadu', capital: 'Chennai', landmark: 'The Meenakshi Temple at Madurai', glyph: '🛕' },
+  {
+    name: 'Rajasthan',
+    capital: 'Jaipur',
+    landmark: 'Hawa Mahal, the palace of winds',
+    glyph: '🏯',
+  },
+  {
+    name: 'Sikkim',
+    capital: 'Gangtok',
+    landmark: 'Kanchenjunga, the highest peak in India',
+    glyph: '🏔️',
+  },
+  {
+    name: 'Tamil Nadu',
+    capital: 'Chennai',
+    landmark: 'The Meenakshi Temple at Madurai',
+    glyph: '🛕',
+  },
   { name: 'Telangana', capital: 'Hyderabad', landmark: 'The Charminar', glyph: '🕌' },
   { name: 'Tripura', capital: 'Agartala' },
   { name: 'Uttar Pradesh', capital: 'Lucknow', landmark: 'The Taj Mahal at Agra', glyph: '🕌' },
   { name: 'Uttarakhand', capital: 'Dehradun', landmark: 'The Valley of Flowers', glyph: '🌸' },
-  { name: 'West Bengal', capital: 'Kolkata', landmark: 'The Sundarbans, home of the tiger', glyph: '🐅' },
+  {
+    name: 'West Bengal',
+    capital: 'Kolkata',
+    landmark: 'The Sundarbans, home of the tiger',
+    glyph: '🐅',
+  },
 ];
 
 const WITH_LANDMARK = STATES.filter((s) => s.landmark);
@@ -151,8 +207,8 @@ export function IndiaGame({ activity }: { activity: ActivityApi }) {
 
   useEffect(() => {
     if (!verdict) return;
-    const timer = setTimeout(next, verdict === 'right' ? 900 : 1900);
-    return () => clearTimeout(timer);
+    const timer = later(next, verdict === 'right' ? 900 : 1900);
+    return () => cancel(timer);
   }, [verdict, next]);
 
   const best = activity.best('puzzles_solved');

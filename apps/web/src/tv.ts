@@ -19,7 +19,7 @@ import { useEffect } from 'react';
  * the snake with the button meant to replace the remote.
  */
 const FOCUSABLE =
-  'button:not(:disabled):not([tabindex="-1"]), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'summary,textarea,button:not(:disabled):not([tabindex="-1"]), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /**
  * The first control a remote should land on: the first rendered one inside
@@ -66,7 +66,11 @@ export function useSpatialNavigation(enabled = true): void {
 
       const active = document.activeElement as HTMLElement | null;
       // Inside a text field, arrows move the caret. Never steal those.
-      if (active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA') return;
+      if (
+        active?.matches('textarea, input:not([type=checkbox]):not([type=radio])') &&
+        (direction === 'left' || direction === 'right' || active.tagName === 'TEXTAREA')
+      )
+        return;
 
       /*
        * Nothing focused yet: the first press lands on the first control, not
@@ -84,7 +88,8 @@ export function useSpatialNavigation(enabled = true): void {
         return;
       }
 
-      const candidates = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      const scope = document.querySelector('[aria-modal="true"]') ?? document;
+      const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
         (el) => el !== active && el.offsetParent !== null,
       );
       if (candidates.length === 0) return;
@@ -172,20 +177,24 @@ export function useAutoFocusFirst(deps: unknown[] = []): void {
  * belongs to whatever is on top, and closing two things with one press is how a
  * child ends up back at the launcher without meaning to.
  */
+export function isBackKey(event: KeyboardEvent) {
+  return (
+    ['Escape', 'GoBack', 'BrowserBack', 'XF86Back'].includes(event.key) ||
+    event.keyCode === 461 ||
+    event.keyCode === 10009 ||
+    (event.key === 'Backspace' &&
+      !(event.target as HTMLElement | null)?.matches?.(
+        'textarea,[contenteditable],input:not([type=checkbox]):not([type=radio])',
+      ))
+  );
+}
+
 export function useBackKey(onBack: () => void, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const inTextField = (event.target as HTMLElement | null)?.matches?.(
-        'input, textarea, [contenteditable]',
-      );
-      const isBack =
-        event.key === 'Escape' ||
-        event.key === 'GoBack' ||
-        event.key === 'BrowserBack' ||
-        (event.key === 'Backspace' && !inTextField);
-      if (!isBack) return;
+      if (!isBackKey(event) || event.defaultPrevented) return;
       event.preventDefault();
       onBack();
     };

@@ -1,3 +1,4 @@
+import { later, cancel } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { sfx } from '../sfx';
@@ -101,11 +102,11 @@ export function TicTacToeGame({ activity }: { activity: ActivityApi }) {
     if (!robotsTurn) return;
     // A pause, so the robot looks as though it is thinking and a child can see
     // their own move land before the reply arrives.
-    const timer = setTimeout(
+    const timer = later(
       () => play(robotMove(board, 'O', mode === 'hard' ? 'hard' : 'easy'), 'O'),
       520,
     );
-    return () => clearTimeout(timer);
+    return () => cancel(timer);
   }, [robotsTurn, board, mode, play]);
 
   const newRound = (nextStarter: Mark = starter === 'X' ? 'O' : 'X') => {

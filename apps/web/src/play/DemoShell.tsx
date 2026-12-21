@@ -6,6 +6,7 @@ import { previewAchievements, previewBest, recordPreviewBest } from './previewPr
 import { useAutoFocusFirst, useBackKey, useSpatialNavigation } from '../tv';
 import { SoundToggle } from './kit';
 import { ShowAGrownUp } from '../pages/ShowAGrownUp';
+import { inputs } from '../pages/AppTile';
 import { BUILDS } from './about';
 
 /**
@@ -81,7 +82,6 @@ export function DemoShell({
    */
   useAutoFocusFirst([appId]);
 
-
   // Stable for the life of the mount, for the reason ActivityShell's is: the
   // games treat this as a dependency, and a new object each render makes their
   // dependency lists mean nothing.
@@ -108,20 +108,26 @@ export function DemoShell({
         <SoundToggle />
         <div className="row" style={{ gap: 8 }}>
           <span className="pill">Free preview</span>
-          <button onClick={() => setShowing(true)}>Show a grown-up</button>
+          <button
+            onClick={(e) => {
+              e.currentTarget.focus();
+              setShowing(true);
+            }}
+          >
+            Show a grown-up
+          </button>
         </div>
       </header>
 
-      <main className="activity-body" data-focus-root>{children(activityApi)}</main>
+      <main className="activity-body" data-focus-root>
+        {children(activityApi)}
+      </main>
 
       <AboutActivity appId={appId} />
 
       {inviting && !dismissed && (
         <aside className="invite-bar no-print">
-          <p>
-            Enjoying this? A household account gives each child their own profile, their own
-            progress, and the daily limits you set.
-          </p>
+          <p>Parents can preview time limits. Child profiles await verification.</p>
           <div className="row">
             <Link to="/#plans" className="btn primary">
               See the plans
@@ -131,13 +137,15 @@ export function DemoShell({
         </aside>
       )}
 
-      <ShowAGrownUp
-        open={showing}
-        onClose={() => setShowing(false)}
-        challenge={challenge}
-        achievements={previewAchievements()}
-        askForName
-      />
+      {showing && (
+        <ShowAGrownUp
+          open={showing}
+          onClose={() => setShowing(false)}
+          challenge={challenge}
+          achievements={previewAchievements()}
+          askForName
+        />
+      )}
     </div>
   );
 }
@@ -166,8 +174,7 @@ function AboutActivity({ appId }: { appId: string }) {
           <strong>Ages:</strong> {band.minAge} and up — part of the {band.label} set.
         </li>
         <li>
-          <strong>On a TV:</strong> the arrows move and OK chooses, so the remote is all it needs.
-          A keyboard, mouse or touch screen works too.
+          <strong>On a TV:</strong> {inputs(appId)}.
         </li>
         <li>
           <strong>Free:</strong> no sign-up and no adverts. Nothing your child does here is

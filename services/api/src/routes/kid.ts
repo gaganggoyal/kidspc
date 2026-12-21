@@ -186,7 +186,7 @@ export async function registerKidRoutes(app: FastifyInstance, ctx: AppContext): 
   });
 
   /**
-   * Called every ~30 seconds by an active client. Doubles as the billing tick,
+   * The TV polls every two seconds and reports only whether input occurred,
    * so the session that stops being watched stops consuming a child's day.
    */
   app.post('/sessions/:id/heartbeat', limit(ctx.config, 120, '1 minute'), async (req) => {
@@ -194,7 +194,26 @@ export async function registerKidRoutes(app: FastifyInstance, ctx: AppContext): 
     const { id } = req.params as { id: string };
     const session = await repos.sessions.byId(id);
     if (!session || session.childId !== childId) throw errors.notFound('Session');
-    return ctx.manager.heartbeat(id);
+    return ctx.manager.heartbeat(
+      id,
+      (req.body as { active?: boolean } | undefined)?.active === true,
+    );
+  });
+
+  app.post('/sessions/:id/ack', limit(ctx.config, 60, '1 minute'), async (req) => {
+    const { childId } = requireChild(req);
+    const { id } = req.params as { id: string };
+    const session = await repos.sessions.byId(id);
+    if (!session || session.childId !== childId || session.state !== 'terminated')
+      throw errors.notFound('Session');
+    await repos.audit.record({
+      actorType: 'child',
+      actorId: childId,
+      action: 'session.acknowledged',
+      subjectType: 'session',
+      subjectId: id,
+    });
+    return { ok: true };
   });
 
   /**
@@ -218,14 +237,21 @@ export async function registerKidRoutes(app: FastifyInstance, ctx: AppContext): 
     const session = await repos.sessions.byId(id);
     if (!session || session.childId !== childId) throw errors.notFound('Session');
 
-    await ctx.manager.endById(id, 'child_ended');
+    const reason = (req.body as { reason?: string } | undefined)?.reason;
+    const endReason =
+      ctx.now() >= session.deadline
+        ? 'budget_exhausted'
+        : reason === 'idle_timeout' || reason === 'system_error'
+          ? reason
+          : 'child_ended';
+    await ctx.manager.endById(id, endReason);
     await repos.audit.record({
       actorType: 'child',
       actorId: childId,
       action: 'session.end',
       subjectType: 'session',
       subjectId: id,
-      meta: { reason: 'child_ended' },
+      meta: { reason: endReason },
     });
     return { ok: true };
   });

@@ -174,7 +174,7 @@ export function AppRoutes() {
               path={route}
               element={
                 <RequireChild>
-                  <ActivityShell appId={app.id} title={app.name}>
+                  <ActivityShell key={app.id} appId={app.id} title={app.name}>
                     {(activity) => <GameSlot Game={Game} activity={activity} />}
                   </ActivityShell>
                 </RequireChild>

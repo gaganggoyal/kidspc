@@ -15,9 +15,7 @@ describe('referral codes', () => {
   });
 
   it('gives different guardians different codes', () => {
-    const codes = new Set(
-      Array.from({ length: 2000 }, (_, i) => referralCodeFor(`gdn_${i}`)),
-    );
+    const codes = new Set(Array.from({ length: 2000 }, (_, i) => referralCodeFor(`gdn_${i}`)));
     // Six characters is about a billion codes; two thousand of them should not
     // collide. If this ever fails the derivation has lost its avalanche.
     expect(codes.size).toBe(2000);
@@ -62,15 +60,15 @@ describe('what a parent actually shares', () => {
     );
   });
 
-  it('names the child and the offer, and nothing else', () => {
+  it('names the child only by explicit choice', () => {
     const text = referralInviteText({
       code: 'KPC-4G7QMX',
       publicUrl: 'https://kidspc.online',
       childName: 'Meera',
-      trialDays: trialDaysFor(planById('lite'), { referred: true }),
+      includeName: true,
     });
     expect(text).toContain('Meera has');
-    expect(text).toContain('14 days free');
+    expect(text).not.toContain('days free');
     expect(text).toContain('https://kidspc.online/?ref=KPC-4G7QMX');
   });
 
@@ -78,9 +76,9 @@ describe('what a parent actually shares', () => {
     const text = referralInviteText({
       code: 'KPC-4G7QMX',
       publicUrl: 'https://kidspc.online',
-      trialDays: 14,
+      childName: 'Meera',
     });
-    expect(text).toContain('The kids have');
+    expect(text).not.toContain('Meera');
   });
 
   it('lengthens a trial and never invents one', () => {

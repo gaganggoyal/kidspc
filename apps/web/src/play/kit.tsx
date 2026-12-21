@@ -1,3 +1,4 @@
+import { paused } from './gameTime';
 import { type MutableRefObject, type RefObject, useEffect, useRef } from 'react';
 import { useSound } from '../sfx';
 
@@ -60,6 +61,7 @@ export function useArrowKeys(
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (paused()) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target?.matches?.('input, textarea, select, [contenteditable]')) return;

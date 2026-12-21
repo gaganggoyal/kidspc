@@ -1,3 +1,4 @@
+import { later, cancel, paused } from './gameTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityApi } from './ActivityShell';
 import { useAutoFocusFirst } from '../tv';
@@ -25,24 +26,38 @@ interface Word {
 
 const WORDS: Record<'easy' | 'medium' | 'hard', Word[]> = {
   easy: [
-    { word: 'cat', glyph: '🐱' }, { word: 'sun', glyph: '☀️' },
-    { word: 'bus', glyph: '🚌' }, { word: 'cup', glyph: '🥤' },
-    { word: 'dog', glyph: '🐶' }, { word: 'pen', glyph: '🖊️' },
-    { word: 'bed', glyph: '🛏️' }, { word: 'key', glyph: '🔑' },
-    { word: 'egg', glyph: '🥚' }, { word: 'fan', glyph: '🪭' },
+    { word: 'cat', glyph: '🐱' },
+    { word: 'sun', glyph: '☀️' },
+    { word: 'bus', glyph: '🚌' },
+    { word: 'cup', glyph: '🥤' },
+    { word: 'dog', glyph: '🐶' },
+    { word: 'pen', glyph: '🖊️' },
+    { word: 'bed', glyph: '🛏️' },
+    { word: 'key', glyph: '🔑' },
+    { word: 'egg', glyph: '🥚' },
+    { word: 'fan', glyph: '🪭' },
   ],
   medium: [
-    { word: 'mango', glyph: '🥭' }, { word: 'tiger', glyph: '🐯' },
-    { word: 'train', glyph: '🚆' }, { word: 'house', glyph: '🏠' },
-    { word: 'clock', glyph: '🕰️' }, { word: 'camel', glyph: '🐫' },
-    { word: 'bread', glyph: '🍞' }, { word: 'river', glyph: '🏞️' },
-    { word: 'kite', glyph: '🪁' }, { word: 'drum', glyph: '🥁' },
+    { word: 'mango', glyph: '🥭' },
+    { word: 'tiger', glyph: '🐯' },
+    { word: 'train', glyph: '🚆' },
+    { word: 'house', glyph: '🏠' },
+    { word: 'clock', glyph: '🕰️' },
+    { word: 'camel', glyph: '🐫' },
+    { word: 'bread', glyph: '🍞' },
+    { word: 'river', glyph: '🏞️' },
+    { word: 'kite', glyph: '🪁' },
+    { word: 'drum', glyph: '🥁' },
   ],
   hard: [
-    { word: 'elephant', glyph: '🐘' }, { word: 'umbrella', glyph: '☂️' },
-    { word: 'mountain', glyph: '⛰️' }, { word: 'peacock', glyph: '🦚' },
-    { word: 'bicycle', glyph: '🚲' }, { word: 'rainbow', glyph: '🌈' },
-    { word: 'lantern', glyph: '🏮' }, { word: 'coconut', glyph: '🥥' },
+    { word: 'elephant', glyph: '🐘' },
+    { word: 'umbrella', glyph: '☂️' },
+    { word: 'mountain', glyph: '⛰️' },
+    { word: 'peacock', glyph: '🦚' },
+    { word: 'bicycle', glyph: '🚲' },
+    { word: 'rainbow', glyph: '🌈' },
+    { word: 'lantern', glyph: '🏮' },
+    { word: 'coconut', glyph: '🥥' },
   ],
 };
 
@@ -57,7 +72,7 @@ export function SpellGame({ activity }: { activity: ActivityApi }) {
   const [done, setDone] = useState(0);
   const [slips, setSlips] = useState(0);
   const [wobble, setWobble] = useState(false);
-  const advance = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const advance = useRef<ReturnType<typeof later> | null>(null);
 
   const next = useCallback((forLevel: Level, previous: Word | null) => {
     const word = pickOther(WORDS[forLevel], previous);
@@ -89,10 +104,15 @@ export function SpellGame({ activity }: { activity: ActivityApi }) {
     // `target` itself, not a copy of it: pickOther compares by reference to
     // decide what not to draw again, and a rebuilt object matches nothing in
     // the list, so a copy would quietly turn repeat-avoidance off.
-    advance.current = setTimeout(() => next(level, target), 1100);
+    advance.current = later(() => next(level, target), 1100);
   }, [activity, slips, next, level, target]);
 
-  useEffect(() => () => { if (advance.current) clearTimeout(advance.current); }, []);
+  useEffect(
+    () => () => {
+      if (advance.current) cancel(advance.current);
+    },
+    [],
+  );
 
   const tap = useCallback(
     (letter: string, index: number) => {
@@ -102,7 +122,7 @@ export function SpellGame({ activity }: { activity: ActivityApi }) {
         // Refused, not marked. The letter simply does not go in.
         setSlips((s) => s + 1);
         setWobble(true);
-        setTimeout(() => setWobble(false), 300);
+        later(() => setWobble(false), 300);
         return;
       }
       const now = typed + letter;
@@ -125,6 +145,7 @@ export function SpellGame({ activity }: { activity: ActivityApi }) {
    */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (paused()) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key.length !== 1) return;
       const letter = event.key.toLowerCase();
@@ -146,7 +167,12 @@ export function SpellGame({ activity }: { activity: ActivityApi }) {
     <div className="play-stage">
       <div className="chips" role="group" aria-label="Word length">
         {LEVELS.map((id) => (
-          <button key={id} className="chip" aria-pressed={level === id} onClick={() => setLevel(id)}>
+          <button
+            key={id}
+            className="chip"
+            aria-pressed={level === id}
+            onClick={() => setLevel(id)}
+          >
             {id}
           </button>
         ))}

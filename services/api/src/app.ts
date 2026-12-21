@@ -28,6 +28,7 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
       redact: {
         paths: [
           'req.headers.authorization',
+          "req.headers['x-adult-approval']",
           'req.headers.cookie',
           'res.headers["set-cookie"]',
           'req.body.password',

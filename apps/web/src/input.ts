@@ -1,3 +1,4 @@
+import { paused } from './play/gameTime';
 import { useEffect } from 'react';
 
 /**
@@ -127,11 +128,16 @@ export function startInputTracking(): void {
  * an index means and this does not. Nothing happens for a digit past the end,
  * so a four-option question ignores 5 rather than throwing.
  */
-export function useChoiceKeys(onPick: (index: number) => void, count: number, enabled = true): void {
+export function useChoiceKeys(
+  onPick: (index: number) => void,
+  count: number,
+  enabled = true,
+): void {
   useEffect(() => {
     if (!enabled || count <= 0) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (paused()) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       // A child typing "3" into the writing pad is typing, not answering.
       const target = event.target as HTMLElement | null;

@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  PRODUCT_NAME,
-  type Challenge,
-  TRIAL_PLAN_ID,
-  planById,
-  referralLink,
-  trialDaysFor,
-  whatsappShareUrl,
-} from '@kidpc/shared';
+import { PRODUCT_NAME, type Challenge, referralLink, whatsappShareUrl } from '@kidpc/shared';
 
+import { useBackKey } from '../tv';
+import { pauseGame, resumeGame } from '../play/gameTime';
 export interface Achievement {
   label: string;
   value: string;
@@ -56,37 +50,56 @@ export function ShowAGrownUp({
   const [copied, setCopied] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (open) closeRef.current?.focus();
-  }, [open]);
-
+  const [adult, setAdult] = useState(false);
+  const [includeName, setIncludeName] = useState(false);
+  const [scores, setScores] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useBackKey(onClose, open);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const trigger = document.activeElement as HTMLElement | null;
+    const sheet = panel.current!;
+    const siblings = Array.from(sheet.parentElement!.children).filter((el) => el !== sheet);
+    for (const el of siblings) el.setAttribute('inert', '');
+    pauseGame();
+    closeRef.current?.focus();
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const controls = [
+        ...sheet.querySelectorAll<HTMLElement>('button:not(:disabled),input,a[href]'),
+      ];
+      const i = controls.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault();
+      controls[(i + (e.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const contain = (e: FocusEvent) => {
+      if (!sheet.contains(e.target as Node)) closeRef.current?.focus();
+    };
+    document.addEventListener('focusin', contain);
+    window.addEventListener('keydown', trap, true);
+    return () => {
+      document.removeEventListener('focusin', contain);
+      window.removeEventListener('keydown', trap, true);
+      for (const el of siblings) el.removeAttribute('inert');
+      resumeGame();
+      trigger?.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
   const origin = window.location.origin;
-  const trialPlan = planById(TRIAL_PLAN_ID);
+
   const who = name.trim();
   const link = referralCode ? referralLink(origin, referralCode) : origin;
 
   const shareText = [
-    who ? `${who} made this on ${PRODUCT_NAME} today.` : `Made on ${PRODUCT_NAME} today.`,
-    `This week's challenge: ${challenge.title} — ${challenge.prompt}`,
-    ...achievements.map((a) => `${a.label}: ${a.value}`),
-    '',
-    referralCode
-      ? `Free to try, and this link gives you ${trialDaysFor(trialPlan, { referred: true })} days of ${trialPlan.name} instead of ${trialPlan.trialDays}: ${link}`
-      : `Free to try, no account needed: ${link}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
+    includeName && who
+      ? who + ' played on ' + PRODUCT_NAME + '.'
+      : 'Try the free ' + PRODUCT_NAME + ' arcade.',
+    ...(scores ? achievements.map((a) => a.label + ' ' + a.value) : []),
+    link,
+  ].join('\n');
 
   const share = async () => {
     // The Web Share API is the right thing on the phones this actually happens
@@ -114,13 +127,17 @@ export function ShowAGrownUp({
   };
 
   return (
-    <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Show a grown-up">
+    <div
+      ref={panel}
+      className="sheet-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Show a grown-up"
+    >
       <div className="sheet">
         <div className="certificate" id="certificate">
           <p className="cert-eyebrow">{PRODUCT_NAME}</p>
-          <h2 className="cert-title">
-            {who ? `${who} made something` : 'Something got made'}
-          </h2>
+          <h2 className="cert-title">{who ? `${who} made something` : 'Something got made'}</h2>
           <p className="cert-date">
             {new Date().toLocaleDateString('en-IN', {
               weekday: 'long',
@@ -163,18 +180,45 @@ export function ShowAGrownUp({
                 placeholder="Optional"
               />
               <div className="small muted" style={{ marginTop: 6 }}>
-                Typed here and nowhere else. It is not sent to us — it only goes into the card
-                above, on this screen.
+                The card stays here. A grown-up can choose to include your name in a message.
               </div>
             </div>
           )}
 
+          {!adult ? (
+            <button onClick={() => setAdult(true)}>I’m a grown-up · Review sharing</button>
+          ) : (
+            <>
+              {who && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={includeName}
+                    onChange={(e) => setIncludeName(e.target.checked)}
+                  />{' '}
+                  Include first name
+                </label>
+              )}
+              {achievements.length > 0 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={scores}
+                    onChange={(e) => setScores(e.target.checked)}
+                  />{' '}
+                  Include scores
+                </label>
+              )}
+              <strong>Message to share</strong>
+              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{shareText}</p>
+              <button className="primary" onClick={() => void share()}>
+                Share with family
+              </button>
+
+              <button onClick={() => void copy()}>{copied ? 'Copied ✓' : 'Copy the words'}</button>
+            </>
+          )}
           <div className="row">
-            <button className="primary" onClick={() => void share()}>
-              Share with family
-            </button>
-            <button onClick={() => window.print()}>Print</button>
-            <button onClick={() => void copy()}>{copied ? 'Copied ✓' : 'Copy the words'}</button>
             <button ref={closeRef} onClick={onClose}>
               Close
             </button>
