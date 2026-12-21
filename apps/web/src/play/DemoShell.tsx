@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { paths } from './paths';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AGE_BAND_SPECS, challengeForWeek, findApp } from '@kidpc/shared';
 import type { ActivityApi } from './ActivityShell';
 import { previewAchievements, previewBest, recordPreviewBest } from './previewProgress';
@@ -41,6 +42,14 @@ export function DemoShell({
   children: (api: ActivityApi) => React.ReactNode;
 }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const path = paths.find(
+    (p) =>
+      state?.path === p.first &&
+      (p.first === appId || (p.next === appId && state.completed === p.first)),
+  );
+  const [complete, setComplete] = useState(false);
+  useAutoFocusFirst([complete]);
   const [inviting, setInviting] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [showing, setShowing] = useState(false);
@@ -87,10 +96,11 @@ export function DemoShell({
   // dependency lists mean nothing.
   const activityApi = useMemo<ActivityApi>(
     () => ({
+      milestone: path ? () => setComplete(true) : undefined,
       report: (metric, value) => recordPreviewBest(appId, metric, value),
       best: (metric) => previewBest(appId, metric),
     }),
-    [appId],
+    [appId, path],
   );
 
   return (
@@ -119,8 +129,32 @@ export function DemoShell({
         </div>
       </header>
 
+      {path && !complete && <div className="notice small">{path.task}</div>}
       <main className="activity-body" data-focus-root>
-        {children(activityApi)}
+        {complete && path ? (
+          <section className="card stack" role="status">
+            {appId === path.first ? (
+              <>
+                <h2>First step complete!</h2>
+                <Link
+                  className="btn primary"
+                  to={'/try/' + path.next}
+                  state={{ path: path.first, completed: path.first }}
+                >
+                  Next · {findApp(path.next)?.name}
+                </Link>
+              </>
+            ) : (
+              <>
+                <h2>Path complete!</h2>
+                <p>For parents · {path.takeaway}</p>
+                <Link to="/try">Return to the arcade</Link>
+              </>
+            )}
+          </section>
+        ) : (
+          children(activityApi)
+        )}
       </main>
 
       <AboutActivity appId={appId} />

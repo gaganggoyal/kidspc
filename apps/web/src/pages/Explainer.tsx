@@ -8,9 +8,19 @@ import { durationLabel, EXPLAINER } from '../explainer';
  * that promises not to fetch things on anyone's behalf. The steps sit beside
  * it, so the section says everything with the sound off and the video unplayed.
  */
-export function Explainer() {
+export function Explainer({ index, label }: { index: string; label: string }) {
   return (
-    <section className="home-section tour" id="tour" aria-labelledby="tour-title">
+    <section
+      className="home-section tour chapter"
+      id="tour"
+      data-ch={index}
+      data-title={label}
+      aria-labelledby="tour-title"
+    >
+      <p className="kicker">
+        <span className="kicker-n">{index}</span>
+        <span>{label}</span>
+      </p>
       <div className="tour-grid">
         <div className="tour-video">
           <video
@@ -25,8 +35,14 @@ export function Explainer() {
           </video>
         </div>
         <div className="tour-copy">
-          <span className="cert-label">See it on your TV · {durationLabel(EXPLAINER.seconds)}</span>
-          <h2 id="tour-title">From the sofa, in three steps</h2>
+          <span className="cert-label">
+            Family controls preview · {durationLabel(EXPLAINER.seconds)}
+          </span>
+          <h2 id="tour-title">A preview of family setup</h2>
+          <p>
+            This early demo shows planned controls. Child profiles await parent verification.
+            Changes and deletion require adult confirmation.
+          </p>
           <ol className="tour-steps">
             <li>
               <strong>Open kidspc.online</strong> in your TV&apos;s browser — Fire TV, Samsung, LG,

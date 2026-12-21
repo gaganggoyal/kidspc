@@ -4,23 +4,11 @@ import {
   type Plan,
   formatInr,
   monthlyPriceInr,
-  trialDaysFor,
+  extraChildPriceInr,
 } from '@kidpc/shared';
 import { ApiError, api } from '../api';
 import { currentReferral } from '../referral';
 
-/**
- * Asking to subscribe.
- *
- * There is no checkout, because there is no payment provider. What this does is
- * take an email and a household size and promise a payment link by email --
- * which is the truth, and is also the thing that lets a household commit to a
- * price before we can charge for it.
- *
- * It asks for the least it can: an address to reply to, optionally a name, and
- * how many children. No card, no address, no phone number. Anything more would
- * be collected on the strength of a promise we have not yet kept.
- */
 export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const [email, setEmail] = useState('');
   const [contactName, setContactName] = useState('');
@@ -30,15 +18,9 @@ export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void
   const [done, setDone] = useState<{
     quotedInr: number;
     message: string;
-    trialDays: number;
   } | null>(null);
 
-  // Whoever sent them, remembered from the ?ref= on the link they followed.
-  // Read once at render rather than at submit, so the extra free days are
-  // promised on the form before anyone commits to anything.
   const referralCode = currentReferral();
-  const trialDays = trialDaysFor(plan, { referred: Boolean(referralCode) });
-
   // Shown live as the household size changes, and computed from the same
   // function the server prices with -- so the figure on screen is the figure in
   // the confirmation email rather than a second implementation of the rules.
@@ -49,20 +31,17 @@ export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void
     setBusy(true);
     setError(null);
     try {
-      const result = await api<{ quotedInr: number; message: string; trialDays: number }>(
-        '/orders',
-        {
-          method: 'POST',
-          body: {
-            email,
-            contactName: contactName || undefined,
-            planId: plan.id,
-            children,
-            referralCode: referralCode ?? undefined,
-          },
-          as: 'none',
+      const result = await api<{ quotedInr: number; message: string }>('/orders', {
+        method: 'POST',
+        body: {
+          email,
+          contactName: contactName || undefined,
+          planId: plan.id,
+          children,
+          referralCode: referralCode ?? undefined,
         },
-      );
+        as: 'none',
+      });
       setDone(result);
     } catch (cause) {
       setError(
@@ -78,14 +57,12 @@ export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void
   if (done) {
     return (
       <div className="request-panel" role="status">
-        <h3>Request received</h3>
+        <h3>On the waitlist</h3>
         {/* The server's words, not ours: one promise, written once. */}
         <p>{done.message}</p>
         <p className="small muted">
           {plan.name}, {children} {children === 1 ? 'child' : 'children'} —{' '}
-          {formatInr(done.quotedInr)} per month
-          {done.trialDays > 0 ? ` after your ${done.trialDays} free days` : ', from the first month'}
-          .
+          {formatInr(done.quotedInr)} per month (estimate).
         </p>
         <button onClick={onClose}>Close</button>
       </div>
@@ -99,24 +76,8 @@ export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void
         <span className="muted"> / month</span>
       </h3>
       <p className="small muted">
-        We will email you a payment link. Nothing is charged now, and we do not ask for card
-        details.
+        Estimated monthly price. Join the waitlist for availability updates. No subscription starts.
       </p>
-
-      {referralCode && trialDays > 0 && (
-        <p className="small referred-note">
-          Someone sent you here ({referralCode}), so your first {trialDays} days are free instead
-          of {plan.trialDays}.
-        </p>
-      )}
-
-      {plan.trialDays === 0 && (
-        <p className="small muted">
-          {plan.name} has no free trial — it runs a real computer on our hardware, so it is billed
-          from the first month. {plan.name === 'Pro' ? 'Lite is the free way to find out whether your household will use this.' : ''}
-        </p>
-      )}
-
       <div className="field">
         <label htmlFor="order-email">Your email</label>
         <input
@@ -155,7 +116,8 @@ export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void
           ))}
         </select>
         <div className="small muted" style={{ marginTop: 6 }}>
-          Up to {plan.includedChildren} children are included. Each additional child is half price.
+          Up to {plan.includedChildren} children are included. Each additional child adds{' '}
+          {formatInr(extraChildPriceInr(plan))} per month.
         </div>
       </div>
 
@@ -167,7 +129,7 @@ export function PlanRequest({ plan, onClose }: { plan: Plan; onClose: () => void
 
       <div className="row">
         <button className="primary" type="submit" disabled={busy}>
-          {busy ? 'Sending…' : 'Request payment link'}
+          {busy ? 'Sending…' : 'Join waitlist'}
         </button>
         <button type="button" onClick={onClose}>
           Cancel

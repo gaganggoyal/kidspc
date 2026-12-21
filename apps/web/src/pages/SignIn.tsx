@@ -20,9 +20,7 @@ import { PasswordField } from './PasswordField';
  */
 type Mode = 'signin' | 'register' | 'code';
 type Step =
-  | { kind: 'form' }
-  | { kind: 'code'; heading: string; devCode?: string }
-  | { kind: 'password' };
+  { kind: 'form' } | { kind: 'code'; heading: string; devCode?: string } | { kind: 'password' };
 
 export function SignIn() {
   const navigate = useNavigate();
@@ -91,9 +89,11 @@ export function SignIn() {
     }
   };
 
-  const title = { signin: 'Sign in', register: 'Create a parent account', code: 'Sign in with a code' }[
-    mode
-  ];
+  const title = {
+    signin: 'Sign in',
+    register: 'Create a parent account',
+    code: 'Sign in with a code',
+  }[mode];
   const action = { signin: 'Sign in', register: 'Send me a code', code: 'Email me a code' }[mode];
 
   return (
@@ -106,117 +106,122 @@ export function SignIn() {
      * the laptop scale on a set across the room.
      */
     <div className="tv">
-    <div className="page stack narrow">
-      <Link to="/" className="small muted back-home">
-        ← {PRODUCT_NAME}
-      </Link>
-      <h1>{PRODUCT_NAME}</h1>
-      <p className="muted">
-        {PRODUCT_TAGLINE}
-      </p>
+      <div className="page stack narrow">
+        <Link to="/" className="small muted back-home">
+          ← {PRODUCT_NAME}
+        </Link>
+        <h1>{PRODUCT_NAME}</h1>
+        <p>
+          Parent accounts are open. Child profiles await parent verification. Try the sample
+          household in Parent Settings.
+        </p>
+        <p className="muted">{PRODUCT_TAGLINE}</p>
 
-      {step.kind === 'code' ? (
-        <CodeStep
-          email={email}
-          heading={step.heading}
-          devCode={step.devCode}
-          onSignedIn={signedIn}
-          onBack={() => setStep({ kind: 'form' })}
-        />
-      ) : step.kind === 'password' ? (
-        <ChoosePassword onDone={home} />
-      ) : (
-        <form className="card stack" onSubmit={submit}>
-          <h2>{title}</h2>
+        {step.kind === 'code' ? (
+          <CodeStep
+            email={email}
+            heading={step.heading}
+            devCode={step.devCode}
+            onSignedIn={signedIn}
+            onBack={() => setStep({ kind: 'form' })}
+          />
+        ) : step.kind === 'password' ? (
+          <ChoosePassword onDone={home} />
+        ) : (
+          <form className="card stack" onSubmit={submit}>
+            <h2>{title}</h2>
 
-          {mode === 'register' && (
-            <>
-              <p className="muted">
-                Your name and email. We send a code to confirm the address, then you choose a
-                password.
-              </p>
-              <div className="field">
-                <label htmlFor="displayName">Your name</label>
-                <input
-                  id="displayName"
-                  type="text"
-                  autoComplete="name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  required
-                />
-              </div>
-            </>
-          )}
-          {mode === 'code' && (
-            <p className="muted">We will email you a 6-digit code. No password needed.</p>
-          )}
+            {mode === 'register' && (
+              <>
+                <p className="muted">
+                  Use your name and email. We’ll send a confirmation code. You can choose a password
+                  or keep signing in with email codes.
+                </p>
+                <div className="field">
+                  <label htmlFor="displayName">Your name</label>
+                  <input
+                    id="displayName"
+                    type="text"
+                    autoComplete="name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    required
+                  />
+                </div>
+              </>
+            )}
+            {mode === 'code' && (
+              <p className="muted">We will email you a 6-digit code. No password needed.</p>
+            )}
 
-          <div className="field">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              {...EMAIL_INPUT}
-            />
-            {fieldErrors.email && <div className="error">{fieldErrors.email}</div>}
-          </div>
-
-          {mode === 'signin' && (
-            <PasswordField
-              id="password"
-              label="Password"
-              value={password}
-              onChange={setPassword}
-              autoComplete="current-password"
-              error={fieldErrors.password}
-            />
-          )}
-
-          {error && (
-            <div className="notice bad" role="alert">
-              {error}
+            <div className="field">
+              <label htmlFor="email">Email</label>
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                {...EMAIL_INPUT}
+              />
+              {fieldErrors.email && <div className="error">{fieldErrors.email}</div>}
             </div>
-          )}
 
-          <button className="primary" type="submit" disabled={busy}>
-            {busy ? 'Working…' : action}
-          </button>
+            {mode === 'signin' && (
+              <PasswordField
+                id="password"
+                label="Password"
+                value={password}
+                onChange={setPassword}
+                autoComplete="current-password"
+                error={fieldErrors.password}
+              />
+            )}
 
-          {mode === 'signin' && (
-            <button type="button" onClick={() => switchTo('code')}>
-              Email me a code instead
+            {error && (
+              <div className="notice bad" role="alert">
+                {error}
+              </div>
+            )}
+
+            <button className="primary" type="submit" disabled={busy}>
+              {busy ? 'Working…' : action}
             </button>
-          )}
-          {mode === 'code' && (
-            <button type="button" onClick={() => switchTo('signin')}>
-              Use my password instead
+
+            {mode === 'signin' && (
+              <button type="button" onClick={() => switchTo('code')}>
+                Email me a code instead
+              </button>
+            )}
+            {mode === 'code' && (
+              <button type="button" onClick={() => switchTo('signin')}>
+                Use my password instead
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => switchTo(mode === 'register' ? 'signin' : 'register')}
+            >
+              {mode === 'register' ? 'I already have an account' : 'I need an account'}
             </button>
-          )}
-          <button type="button" onClick={() => switchTo(mode === 'register' ? 'signin' : 'register')}>
-            {mode === 'register' ? 'I already have an account' : 'I need an account'}
-          </button>
 
-          {/*
-            * Only on the sign-in half. Offering to reset a password on the form
-            * that creates one reads as though something has already gone wrong.
-            */}
-          {mode === 'signin' && (
-            <Link className="small muted" to="/forgot">
-              I have forgotten my password
-            </Link>
-          )}
-        </form>
-      )}
+            {/*
+             * Only on the sign-in half. Offering to reset a password on the form
+             * that creates one reads as though something has already gone wrong.
+             */}
+            {mode === 'signin' && (
+              <Link className="small muted" to="/forgot">
+                I have forgotten my password
+              </Link>
+            )}
+          </form>
+        )}
 
-      <p className="small muted">
-        {PRODUCT_NAME} does not track children or show them advertising. You can export or
-        delete everything we hold at any time from the parent dashboard.
-      </p>
-    </div>
+        <p className="small muted">
+          {PRODUCT_NAME} does not track children or show them advertising. You can export or delete
+          everything we hold at any time from the parent dashboard.
+        </p>
+      </div>
     </div>
   );
 }

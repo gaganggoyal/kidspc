@@ -12,10 +12,9 @@ import {
   EMAIL_CODE_TTL_MINUTES,
   PRODUCT_NAME,
   REFUND_WINDOW_DAYS,
-  TRIAL_PLAN_ID,
   formatInr,
   planById,
-  trialDaysFor,
+  extraChildPriceInr,
   whoWeAre,
 } from '@kidpc/shared';
 import { Prose } from './SiteChrome';
@@ -64,7 +63,6 @@ function Ask() {
 // ---------------------------------------------------------------------------
 
 export function Terms() {
-  const lite = planById(TRIAL_PLAN_ID);
   const pro = planById('pro');
 
   return (
@@ -75,29 +73,29 @@ export function Terms() {
     >
       <h2>1. Who you are dealing with</h2>
       <p>
-        This service is <Operator />. These terms are governed by {GOVERNING_LAW}, and the courts
-        of {JURISDICTION} have jurisdiction over any dispute arising from them.
+        This service is <Operator />. These terms are governed by {GOVERNING_LAW}, and the courts of{' '}
+        {JURISDICTION} have jurisdiction over any dispute arising from them.
       </p>
 
       <h2>2. What the service is</h2>
       <p>
         {PRODUCT_NAME} is a subscription that turns a browser you already own — on a television,
         laptop, tablet or phone — into a supervised computer for a child. It provides a set of
-        learning activities, a profile for each child in a household, and the controls a parent
-        uses to decide when and for how long those profiles can be used.
+        learning activities, a profile for each child in a household, and the controls a parent uses
+        to decide when and for how long those profiles can be used.
       </p>
       <p>
         Some activities run entirely in your own browser. {pro.name} additionally provides a Linux
-        desktop streamed from our servers. <strong>{pro.name} is not open yet</strong>; it is
-        listed and priced so that you know what it will cost, and this is stated on the pricing
-        page as well as here.
+        desktop streamed from our servers. <strong>{pro.name} is not open yet</strong>; it is listed
+        and priced so that you know what it will cost, and this is stated on the pricing page as
+        well as here.
       </p>
 
       <h2>3. Accounts</h2>
       <ul>
         <li>
-          A parent account may only be created by an adult of 18 or over who is the parent or
-          legal guardian of the children added to it.
+          A parent account may only be created by an adult of 18 or over who is the parent or legal
+          guardian of the children added to it.
         </li>
         <li>
           You are responsible for what happens under your account, including keeping your password
@@ -113,9 +111,9 @@ export function Terms() {
       <h2>4. Children, and why a profile may not open</h2>
       <p>
         Indian law requires verifiable parental consent before a child&apos;s personal data may be
-        processed. Until we have verified you are the parent or guardian of a child on your
-        account, that child&apos;s profile cannot be used. This is not a setting you can turn off
-        and it is not something we will make an exception about.
+        processed. Until we have verified you are the parent or guardian of a child on your account,
+        that child&apos;s profile cannot be used. This is not a setting you can turn off and it is
+        not something we will make an exception about.
       </p>
       <p>
         We tell you this before you pay, on the home page and in the welcome email, because finding
@@ -141,40 +139,24 @@ export function Terms() {
         unused portion of a paid month is refunded.
       </p>
 
-      <h2>6. Plans, prices and billing</h2>
+      <h2>6. Estimated monthly prices</h2>
+      <p>
+        The Free Arcade is available now. Lite is a preview with fictional profiles while
+        verification is unavailable. Pro is coming soon.
+      </p>
       <ul>
         {PLANS.map((plan) => (
           <li key={plan.id}>
-            <strong>{plan.name}</strong> — {formatInr(plan.offerPriceInr)} per month during the
-            launch offer ({formatInr(plan.listPriceInr)} thereafter), covering up to{' '}
-            {plan.includedChildren} children, with each additional child at half the plan price.{' '}
-            {plan.trialDays > 0
-              ? `${plan.trialDays} days free before the first charge.`
-              : 'No free trial; billed from the first month.'}
+            {plan.name} · {formatInr(plan.offerPriceInr)} for up to {plan.includedChildren} children
+            and {formatInr(extraChildPriceInr(plan))} for each additional child.
           </li>
         ))}
       </ul>
+      <h2>7. Waitlists</h2>
       <p>
-        Prices are in Indian rupees and include any taxes we are required to charge. Subscriptions
-        are monthly and renew until you cancel. We will always tell you by email before a price
-        you are already paying changes, and you may cancel instead.
+        Joining a waitlist starts no trial or subscription. Invitations do not change the price. We
+        will contact you about availability.
       </p>
-      <p>
-        <strong>There is currently no payment processing connected to this service.</strong> Nobody
-        can be charged today. If you have asked for a plan, we have your request and will email you
-        a payment link; see <Link to="/refunds">cancellations and refunds</Link> for what happens
-        once that exists.
-      </p>
-
-      <h2>7. Trials</h2>
-      <p>
-        {lite.name} begins with {lite.trialDays} free days, or{' '}
-        {trialDaysFor(lite, { referred: true })} if you arrived on another household&apos;s
-        referral link. Cancel before the trial ends and nothing is taken. {pro.name} has no free
-        trial, because every {pro.name} session runs a real computer on hardware we pay for from
-        the first day.
-      </p>
-
       <h2>8. What your child makes</h2>
       <p>
         Drawings, stories, code and anything else your child creates in an activity stay on the
@@ -201,8 +183,8 @@ export function Terms() {
       <p>
         {PRODUCT_NAME} is a supervision tool, not a substitute for supervision. We do our best to
         keep the catalogue safe and the controls working, but you remain responsible for what your
-        child does with a computer. To the extent the law allows, our total liability to you for
-        any claim is limited to the amount you paid us in the twelve months before it arose.
+        child does with a computer. To the extent the law allows, our total liability to you for any
+        claim is limited to the amount you paid us in the twelve months before it arose.
       </p>
       <p>
         Nothing here limits any right you have under the Consumer Protection Act 2019 or any other
@@ -264,7 +246,7 @@ export function Privacy() {
         </li>
       </ul>
 
-      <h3>If you ask to subscribe, or write to us</h3>
+      <h3>If you join a waitlist, or write to us</h3>
       <ul>
         <li>
           Your email address, optionally a name, which plan and how many children, the price we
@@ -319,8 +301,8 @@ export function Privacy() {
       <h2>Cookies and what is stored in your browser</h2>
       <ul>
         <li>
-          One cookie, used to keep you signed in. It is not used to follow you anywhere and there
-          is no advertising or analytics cookie on this site.
+          One cookie, used to keep you signed in. It is not used to follow you anywhere and there is
+          no advertising or analytics cookie on this site.
         </li>
         <li>
           Some things are kept in your browser&apos;s own storage and never sent to us: scores from
@@ -336,8 +318,8 @@ export function Privacy() {
       </p>
       <ul>
         <li>
-          <strong>Your account, and each child&apos;s profile, scores and limits</strong> — while the
-          account exists. Deleting it removes all of it at once.
+          <strong>Your account, and each child&apos;s profile, scores and limits</strong> — while
+          the account exists. Deleting it removes all of it at once.
         </li>
         <li>
           <strong>A sign-up nobody confirmed</strong> — deleted after{' '}
@@ -345,8 +327,8 @@ export function Privacy() {
           theirs, so we do not keep it waiting.
         </li>
         <li>
-          <strong>The emails we send you</strong> — we keep no copy of what a letter said once it has
-          been delivered. A note that we sent it (to whom, and when) is kept for{' '}
+          <strong>The emails we send you</strong> — we keep no copy of what a letter said once it
+          has been delivered. A note that we sent it (to whom, and when) is kept for{' '}
           {RETENTION.sentLetterDays} days in case it bounces, then deleted.
         </li>
         <li>
@@ -360,12 +342,12 @@ export function Privacy() {
           {RETENTION.usageDays} days, so a year of history is there when you look.
         </li>
         <li>
-          <strong>A log of changes to your household&apos;s settings</strong> — {RETENTION.auditDays}{' '}
-          days, which the Digital Personal Data Protection Rules 2025 ask for.
+          <strong>A log of changes to your household&apos;s settings</strong> —{' '}
+          {RETENTION.auditDays} days, which the Digital Personal Data Protection Rules 2025 ask for.
         </li>
         <li>
-          <strong>Plan requests</strong> — deleted with your account, unless you actually paid:
-          an invoice is a record the tax law requires us to keep, for as long as it requires and no
+          <strong>Plan requests</strong> — deleted with your account, unless you actually paid: an
+          invoice is a record the tax law requires us to keep, for as long as it requires and no
           longer.
         </li>
       </ul>
@@ -385,10 +367,9 @@ export function Privacy() {
           on that screen.
         </li>
         <li>
-          <strong>Complain.</strong> Write to {GRIEVANCE_OFFICER.name},{' '}
-          {GRIEVANCE_OFFICER.role}, at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. If
-          you are not satisfied with the response you may complain to the Data Protection Board of
-          India.
+          <strong>Complain.</strong> Write to {GRIEVANCE_OFFICER.name}, {GRIEVANCE_OFFICER.role}, at{' '}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. If you are not satisfied with the
+          response you may complain to the Data Protection Board of India.
         </li>
       </ul>
 
@@ -414,35 +395,17 @@ export function Privacy() {
 // ---------------------------------------------------------------------------
 
 export function Refunds() {
-  const lite = planById(TRIAL_PLAN_ID);
-  const pro = planById('pro');
-
   return (
     <Prose
       title="Cancellations and refunds"
-      lede="Cancel whenever you like, from your own dashboard, without writing to anybody."
+      lede="No paid plans or trials are active. These terms describe future subscriptions."
       updated={POLICIES_UPDATED}
     >
-      <h2>Cancelling</h2>
+      <h2>Leaving the waitlist</h2>
       <p>
-        A subscription is monthly and you may cancel at any time. There is no notice period, no
-        cancellation fee, and no retention offer to sit through. The service continues until the end
-        of the month you have already paid for, and then stops.
+        <Link to="/contact">Contact us</Link> to remove your request. There is nothing to cancel or
+        pay.
       </p>
-
-      <h2>During a trial</h2>
-      <p>
-        {lite.name} starts with {lite.trialDays} free days ({trialDaysFor(lite, { referred: true })}{' '}
-        if you arrived on another household&apos;s referral link). Cancel before the trial ends and
-        you are charged nothing at all. We will not take a payment on the last day of a trial
-        without having emailed you first.
-      </p>
-      <p>
-        {pro.name} has no free trial, because a {pro.name} session runs a real computer on hardware
-        we pay for from the first day. The {REFUND_WINDOW_DAYS}-day guarantee below applies to it
-        instead.
-      </p>
-
       <h2>Refunds</h2>
       <ul>
         <li>
@@ -527,9 +490,8 @@ export function Delivery() {
 
       <h2>Before a child profile will open</h2>
       <p>
-        A child&apos;s profile becomes usable once we have verified that you are their parent or
-        guardian, which Indian law requires. Everything else — your account, your household, the
-        limits you set — works from the first minute. We say this before you pay rather than after.
+        Child profiles and household limits require parent verification. While verification is
+        unavailable you can try controls with fictional data and play in the Free Arcade.
       </p>
 
       <h2>{pro.name}</h2>
@@ -542,8 +504,8 @@ export function Delivery() {
       <h2>If it does not work</h2>
       <p>
         Tell us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. A service you cannot
-        reach is a service you did not receive, and{' '}
-        <Link to="/refunds">the refunds page</Link> says what happens then.
+        reach is a service you did not receive, and <Link to="/refunds">the refunds page</Link> says
+        what happens then.
       </p>
 
       <Ask />

@@ -97,6 +97,7 @@ export function TablesGame({ activity }: { activity: ActivityApi }) {
       if (choice === question.answer) {
         const rightNow = right + 1;
         setRight(rightNow);
+        if (rightNow === 3) activity.milestone?.();
         setVerdict('right');
         setKnown((current) => new Set(current).add(cellKey(question.a, question.b)));
         activity.report('puzzles_solved', rightNow);

@@ -22,11 +22,11 @@ describe('household pricing', () => {
     expect(monthlyPriceInr(pro, 2)).toBe(999);
   });
 
-  it('adds half the plan price for each child beyond the second', () => {
+  it('adds the rounded half-price rate for each child beyond the second', () => {
     expect(monthlyPriceInr(lite, 3)).toBe(449); // 299 + 150 (rounded from 149.5)
-    expect(monthlyPriceInr(lite, 4)).toBe(598); // 299 x 2
+    expect(monthlyPriceInr(lite, 4)).toBe(599); // 299 + 2 × 150
     expect(monthlyPriceInr(pro, 3)).toBe(1499); // 999 + 500 (rounded from 499.5)
-    expect(monthlyPriceInr(pro, 4)).toBe(1998);
+    expect(monthlyPriceInr(pro, 4)).toBe(1999);
   });
 
   it('applies the launch discount to the extra children too', () => {

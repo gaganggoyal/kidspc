@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { AGE_BAND_SPECS, CATALOG, challengeForWeek, findApp, localApps } from '@kidpc/shared';
+import { paths } from '../play/paths';
 import { DemoShell } from '../play/DemoShell';
 import { GAMES, GameSlot } from '../play/games';
 import { useSpatialNavigation } from '../tv';
@@ -99,6 +100,23 @@ export function TryIt() {
           </section>
         )}
 
+        <section className="home-section">
+          <h2>Starter learning paths</h2>
+          <div className="picks">
+            {paths.map((path) => (
+              <Link
+                key={path.first}
+                className="card stack"
+                state={{ path: path.first }}
+                to={'/try/' + path.first}
+              >
+                <strong>Ages {path.ages}</strong>
+                <small>{path.input}</small>
+                {path.task}
+              </Link>
+            ))}
+          </div>
+        </section>
         {shelve(activities).map((shelf) => (
           <section className="home-section shelf" key={shelf.id} aria-label={shelf.title}>
             <h2>{shelf.title}</h2>

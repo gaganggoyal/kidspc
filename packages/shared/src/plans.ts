@@ -17,7 +17,7 @@ import { REFERRAL_BONUS_DAYS } from './referral.js';
  * There is no payment processing anywhere in this repository. Nobody can be
  * charged, and these figures are an announcement rather than a checkout.
  */
-export const TRIAL_DAYS = 7;
+export const TRIAL_DAYS = 0;
 
 /**
  * What each child beyond the included two costs, as a fraction of the plan's
@@ -54,21 +54,13 @@ export interface Plan {
   offerPriceInr: number;
   /** Children covered by the base price, before any per-child addition. */
   includedChildren: number;
-  /**
-   * Free days before the first charge. Zero means no trial at all.
-   *
-   * Per plan rather than global, because they genuinely differ: Lite runs in
-   * the household's own browser and costs us nothing to give away for a week,
-   * while a Pro trial would provision a Linux desktop -- real memory on a real
-   * machine -- for someone who has paid nothing. A single TRIAL_DAYS constant
-   * quietly promised the second one on every page that mentioned the first.
-   */
+  /** No trial or subscription starts from a waitlist request. */
   trialDays: number;
   /** Which delivery kinds this plan includes; the app list follows from it. */
   includes: readonly Delivery[];
   /** Points that are not simply "which apps", in the order they matter. */
   extras: readonly string[];
-  recommended?: boolean;
+
   /**
    * Set when something the plan promises is not yet running.
    *
@@ -107,13 +99,9 @@ export const PLANS: readonly Plan[] = [
     listPriceInr: 1999,
     offerPriceInr: 999,
     includedChildren: 2,
-    // No trial. Every Pro session is a streamed Linux desktop on hardware we
-    // pay for by the hour, so a free fortnight of it is a bill, not a sample.
-    // Lite is the free way to find out whether a household will use this at
-    // all, and it shares every activity that runs in the browser.
     trialDays: 0,
     includes: ['local', 'hosted'],
-    recommended: true,
+
     extras: [
       'Everything in Lite',
       'A real desktop, streamed — nothing to install and nothing to break',
@@ -132,7 +120,10 @@ export const PLANS: readonly Plan[] = [
  * to a plan that offers none would hand out free streamed desktops to anyone
  * who pasted a code, which is the opposite of what the referral is for.
  */
-export function trialDaysFor(plan: Plan, { referred = false }: { referred?: boolean } = {}): number {
+export function trialDaysFor(
+  plan: Plan,
+  { referred = false }: { referred?: boolean } = {},
+): number {
   if (plan.trialDays === 0) return 0;
   return plan.trialDays + (referred ? REFERRAL_BONUS_DAYS : 0);
 }
@@ -151,17 +142,7 @@ export function discountPercent(plan: Plan): number {
   return Math.floor(((plan.listPriceInr - plan.offerPriceInr) / plan.listPriceInr) * 100);
 }
 
-/**
- * What a household pays each month.
- *
- * The base price covers `includedChildren`; each child beyond that adds
- * EXTRA_CHILD_RATE of it. Rounded to whole rupees at the last step rather than
- * per child, so three children cost what the page says rather than a rupee
- * either side of it.
- *
- * `offer` picks which base price to build on, so the launch discount applies to
- * the siblings too instead of quietly not applying.
- */
+/** Round one sibling rate once, then add that integer for every extra child. */
 export function monthlyPriceInr(
   plan: Plan,
   children: number,
@@ -169,7 +150,7 @@ export function monthlyPriceInr(
 ): number {
   const base = offer ? plan.offerPriceInr : plan.listPriceInr;
   const extra = Math.max(0, children - plan.includedChildren);
-  return Math.round(base * (1 + extra * EXTRA_CHILD_RATE));
+  return base + extra * extraChildPriceInr(plan, { offer });
 }
 
 /** The monthly cost of one additional child, at the price a household is on. */

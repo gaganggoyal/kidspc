@@ -1,36 +1,11 @@
-/**
- * The order desk.
- *
- * Plan requests arrive with no payment attached, because there is no payment
- * provider wired in. Somebody has to look at them and send a link. This is that
- * somebody's tool, so the job is one command instead of hand-written SQL
- * against a production database at eleven at night.
- *
- * Runs inside the API container, where DATABASE_URL and the mail settings
- * already are:
- *
- *   docker compose exec api pnpm orders list
- *   docker compose exec api pnpm orders send ord_xxx https://rzp.io/l/xxxx
- *   docker compose exec api pnpm orders mail
- *
- * `send` queues the message; `mail` flushes the queue immediately rather than
- * waiting for the next sweep, which matters on a deployment that is holding
- * mail because SMTP was only just configured.
- */
+// Waitlist operations. No checkout or billing integration.
 import { asc, desc, eq } from 'drizzle-orm';
-import {
-  formatInr,
-  normaliseReferralCode,
-  planById,
-  referralCodeFor,
-  trialDaysFor,
-} from '@kidpc/shared';
+import { formatInr, normaliseReferralCode, planById, referralCodeFor } from '@kidpc/shared';
 import { loadConfig } from '../config.js';
 import { createDatabase } from '../db/client.js';
 import { emailOutbox, guardians, planOrders } from '../db/schema.js';
 import { createMailer } from '../email/mailer.js';
-import { Outbox, sendPending } from '../email/outbox.js';
-import { paymentLinkEmail } from '../email/templates.js';
+import { sendPending } from '../email/outbox.js';
 
 const config = loadConfig();
 const database = await createDatabase(config);
@@ -41,7 +16,7 @@ const [command, ...args] = process.argv.slice(2);
 function usage(): never {
   console.log(`Usage:
   orders list [all]        pending requests, or every request
-  orders send <id> <url>   queue the payment link for one request
+
   orders mail              flush the outbox now
   orders queue             what is waiting to be sent
   orders referrer <code>   whose free month a referral code belongs to`);
@@ -51,10 +26,7 @@ function usage(): never {
 try {
   switch (command) {
     case 'list': {
-      const rows = await database.db
-        .select()
-        .from(planOrders)
-        .orderBy(desc(planOrders.createdAt));
+      const rows = await database.db.select().from(planOrders).orderBy(desc(planOrders.createdAt));
       const shown = args[0] === 'all' ? rows : rows.filter((r) => r.status === 'requested');
       if (shown.length === 0) {
         console.log(args[0] === 'all' ? 'No requests yet.' : 'Nothing waiting.');
@@ -80,55 +52,6 @@ try {
       break;
     }
 
-    case 'send': {
-      const [id, paymentUrl] = args;
-      if (!id || !paymentUrl) usage();
-      // A link that is not a link is the one mistake this tool can make on a
-      // customer's behalf, and it is not recoverable once the mail is out.
-      if (!/^https:\/\//.test(paymentUrl)) {
-        console.error('The payment link must be an https URL.');
-        process.exit(1);
-      }
-
-      const [order] = await database.db.select().from(planOrders).where(eq(planOrders.id, id));
-      if (!order) {
-        console.error(`No such request: ${id}`);
-        process.exit(1);
-      }
-      if (order.status !== 'requested') {
-        // Not fatal, but say so: sending a second link to someone who already
-        // paid is worse than a wasted command.
-        console.error(`Request ${id} is already "${order.status}". Refusing to send again.`);
-        process.exit(1);
-      }
-
-      const plan = planById(order.planId);
-      const outbox = new Outbox(database.db, now);
-      await outbox.enqueue(
-        paymentLinkEmail({
-          to: order.email,
-          contactName: order.contactName,
-          plan,
-          children: order.children,
-          quotedInr: order.quotedInr,
-          paymentUrl,
-          publicUrl: config.PUBLIC_URL,
-          // The trial we already promised them in the confirmation. Recomputed
-          // from the plan and the stored code rather than remembered, so the
-          // two messages cannot come to disagree about the free days.
-          trialDays: trialDaysFor(plan, { referred: Boolean(order.referralCode) }),
-        }),
-      );
-      await database.db
-        .update(planOrders)
-        .set({ status: 'link_sent' })
-        .where(eq(planOrders.id, id));
-
-      console.log(`Queued the payment link to ${order.email} (${formatInr(order.quotedInr)}/month).`);
-      console.log('Run "orders mail" to send it now, or wait for the next sweep.');
-      break;
-    }
-
     case 'mail': {
       const mailer = createMailer(config);
       if (mailer.name === 'log') {
@@ -143,10 +66,7 @@ try {
     }
 
     case 'queue': {
-      const rows = await database.db
-        .select()
-        .from(emailOutbox)
-        .orderBy(asc(emailOutbox.createdAt));
+      const rows = await database.db.select().from(emailOutbox).orderBy(asc(emailOutbox.createdAt));
       const pending = rows.filter((r) => !r.sentAt);
       for (const row of pending) {
         console.log(
@@ -207,9 +127,7 @@ try {
       }
       const owed = referred.filter((o) => o.status === 'paid' && !o.referralRewardedAt);
       if (owed.length > 0) {
-        console.log(
-          `\n${owed.length} of those have paid and the referrer has not been credited.`,
-        );
+        console.log(`\n${owed.length} of those have paid and the referrer has not been credited.`);
       }
       break;
     }

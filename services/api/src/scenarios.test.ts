@@ -2,13 +2,7 @@ import { hashSecret } from './auth/password.js';
 import { adultApproval } from './testing/harness.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import {
-  REFERRAL_BONUS_DAYS,
-  TRIAL_DAYS,
-  planById,
-  referralCodeFor,
-  trialDaysFor,
-} from '@kidpc/shared';
+import { planById, referralCodeFor, trialDaysFor } from '@kidpc/shared';
 import { type Harness, createHarness, emailedCode, ist, onboard } from './testing/harness.js';
 import { consentChallenges, emailOutbox, planOrders } from './db/schema.js';
 import { backoffMinutes, sendPending } from './email/outbox.js';
@@ -1322,7 +1316,7 @@ describe('Scenario: a household asking to subscribe', () => {
     });
 
     expect(res.statusCode).toBe(201);
-    expect(res.json().quotedInr).toBe(1998);
+    expect(res.json().quotedInr).toBe(1999);
   });
 
   it('queues a confirmation to the household', async () => {
@@ -1335,7 +1329,7 @@ describe('Scenario: a household asking to subscribe', () => {
     expect(confirmation!.toAddress).toBe('queued@example.com');
     expect(confirmation!.sentAt).toBeNull();
     // The promise the page makes must be the promise the email keeps.
-    expect(confirmation!.bodyText).toContain('payment link');
+    expect(confirmation!.bodyText).toContain('waitlist');
     expect(confirmation!.bodyText).toContain('₹299');
   });
 
@@ -1406,7 +1400,7 @@ describe('Scenario: one parent sending another', () => {
       payload: body as object,
     });
 
-  it('remembers who sent them and gives them the longer trial', async () => {
+  it('remembers who sent them and keeps the waitlist free of trials', async () => {
     const h = await open(ist('2026-03-14T10:00:00'));
     // Typed the way it arrives off a WhatsApp message: lower case, and with a
     // letter O where the code has a zero.
@@ -1419,7 +1413,7 @@ describe('Scenario: one parent sending another', () => {
 
     expect(res.statusCode).toBe(201);
     expect(res.json().referred).toBe(true);
-    expect(res.json().trialDays).toBe(TRIAL_DAYS + REFERRAL_BONUS_DAYS);
+    expect(res.json().trialDays).toBe(0);
 
     const [order] = await h.runtime.ctx.database.db.select().from(planOrders);
     expect(order!.referralCode).toBe('KPC-011ABC');
@@ -1437,10 +1431,10 @@ describe('Scenario: one parent sending another', () => {
     });
 
     // A mistyped code must never be the reason somebody cannot buy. It is
-    // dropped, the trial is the ordinary one, and the sale goes through.
+    // dropped and the waitlist request goes through.
     expect(res.statusCode).toBe(201);
     expect(res.json().referred).toBe(false);
-    expect(res.json().trialDays).toBe(TRIAL_DAYS);
+    expect(res.json().trialDays).toBe(0);
     const [order] = await h.runtime.ctx.database.db.select().from(planOrders);
     expect(order!.referralCode).toBeNull();
   });
@@ -1463,11 +1457,11 @@ describe('Scenario: one parent sending another', () => {
 
     const queued = await h.runtime.ctx.database.db.select().from(emailOutbox);
     const confirmation = queued.find((m) => m.template === 'order_received');
-    expect(confirmation!.bodyText).toContain('does not come with a free trial');
+    expect(confirmation!.bodyText).toContain('Pro is coming soon');
     expect(confirmation!.bodyText).not.toMatch(/days are free/);
   });
 
-  it('promises the longer trial in the email as well as on the page', async () => {
+  it('keeps invited households on the same waitlist', async () => {
     const h = await open(ist('2026-03-14T10:00:00'));
     await post(h, {
       email: 'invited@example.com',
@@ -1478,13 +1472,11 @@ describe('Scenario: one parent sending another', () => {
 
     const queued = await h.runtime.ctx.database.db.select().from(emailOutbox);
     const confirmation = queued.find((m) => m.template === 'order_received');
-    // The page said fourteen days. An email that says seven is worse than an
-    // email that says nothing.
-    expect(confirmation!.bodyText).toContain(`${TRIAL_DAYS + REFERRAL_BONUS_DAYS} days are free`);
-    expect(confirmation!.bodyText).toContain('Someone sent you here');
+    expect(confirmation!.bodyText).toContain('waitlist');
+    expect(confirmation!.bodyText).not.toMatch(/days are free|payment link/i);
   });
 
-  it('tells whoever sends the payment link whose month to credit', async () => {
+  it('records the invitation without promising a reward', async () => {
     // The internal notice only exists where there is a desk to send it to.
     const h = await open(ist('2026-03-14T10:00:00'), { ORDERS_EMAIL: 'desk@example.com' });
     const code = referralCodeFor('gdn_referrer');
@@ -1499,7 +1491,7 @@ describe('Scenario: one parent sending another', () => {
     const internal = queued.find((m) => m.template === 'order_internal');
     expect(internal!.bodyText).toContain(code);
     // And says the one thing that stops a reward being given out too early.
-    expect(internal!.bodyText).toContain('only after they pay');
+    expect(internal!.bodyText).toContain('Waitlist only');
   });
 });
 

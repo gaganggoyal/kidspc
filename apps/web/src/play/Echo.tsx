@@ -87,6 +87,7 @@ export function EchoGame({ activity }: { activity: ActivityApi }) {
         return;
       }
       if (position + 1 === sequence.length) {
+        if (sequence.length === 4) activity.milestone?.();
         setPhase('showing');
         setSequence((s) => [...s, randomDir()]);
         if (sequence.length % 5 === 0) later(() => sfx.win(), 300);

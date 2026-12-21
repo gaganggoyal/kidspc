@@ -8,8 +8,8 @@
  * either one of those or a safeguarding problem in its own right.
  *
  * So the loop runs through the parent, who is also the person holding the card.
- * A parent gets a code, shares it with another parent, and both households get
- * something. No child ever sends anything to anyone.
+ * A parent gets a code, shares it with another parent, and the link identifies
+ * the inviting household. No child ever sends anything to anyone.
  *
  * The code is *derived* from the guardian id rather than stored, which means
  * issuing one needs no column, no migration and no generation step that can
@@ -21,10 +21,10 @@
  */
 
 /** Extra free days for a household that arrives with a code. */
-export const REFERRAL_BONUS_DAYS = 7;
+export const REFERRAL_BONUS_DAYS = 0;
 
 /** What the referring household gets, once the household they sent us pays. */
-export const REFERRAL_REWARD_MONTHS = 1;
+export const REFERRAL_REWARD_MONTHS = 0;
 
 /** Crockford base32: no I, L, O or U, so nothing is misheard on a phone call. */
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';

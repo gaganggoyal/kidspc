@@ -94,6 +94,7 @@ export function SpellGame({ activity }: { activity: ActivityApi }) {
   // counters it read, and whose cleanup then cancelled its own advance timer
   // the moment one of them changed.
   const finish = useCallback(() => {
+    if (target.word.length === 3) activity.milestone?.();
     setDone((previous) => {
       const doneNow = previous + 1;
       activity.report('words_written', doneNow);

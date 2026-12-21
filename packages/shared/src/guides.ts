@@ -40,11 +40,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     summary: 'Your name and email address. A 6-digit code proves the address is yours.',
     seconds: 60,
     steps: [
-      // Not quoted with its number in it: the button reads "Start 14 days
-      // free" for anyone who arrived on another parent's link, and an
-      // instruction naming a button that is not on the screen is worse than a
-      // vague one.
-      'Open kidspc.online and choose the free trial button in the top block.',
+      'Choose “Open a parent account” under Try Parent Controls (Demo).',
       'Enter your name and your email address. That is all we ask.',
       'Type the 6-digit code from the email we send — or press the button in it.',
       'Choose a password if you like. Or skip it, and sign in with an emailed code each time.',
@@ -52,14 +48,14 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
   {
     id: 'child',
-    title: 'Add your child',
-    summary: 'A first name, their birth month and year, and a four-digit code.',
+    title: 'Preview a child profile',
+    summary: 'Real profiles are paused until parent verification is available.',
     seconds: 75,
     steps: [
-      'On the household screen, choose "Add a child".',
-      'Enter the name they should see, and pick an avatar together.',
-      'Give their birth month and year — not the full date. It is only used to pick activities that suit their age.',
-      'Set a four-digit code they can remember. They will type it on the remote.',
+      'Today, use the fictional Sample Household Preview. Keep real child details private.',
+      'After verification opens, a parent will be able to choose a display name and avatar.',
+      'Birth month and year will help match activities to their age.',
+      'A four-digit code will let them choose their profile on the TV.',
     ],
   },
   {
@@ -68,7 +64,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     summary: 'Minutes a day, hours of the day, and which activities they can open.',
     seconds: 90,
     steps: [
-      'Open the parent dashboard and choose the child.',
+      'Once profiles are available, unlock parent settings with a password or email code and choose the child.',
       'Set minutes per day, and a weekly cap if you want one.',
       'Add a time window — an after-school hour on weekdays, longer at the weekend.',
       'Tick the activities they may open. The defaults already suit their age.',
@@ -77,12 +73,13 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   {
     id: 'tv',
     title: 'Open it on the TV',
-    summary: 'Sign in once on the television, with a code from your phone. After that they only type four digits.',
+    summary:
+      'Sign in once on the television, with a code from your phone. After that they only type four digits.',
     seconds: 90,
     steps: [
       'Open the browser on your TV — Silk on Fire TV, Internet on Samsung, Web Browser on LG — or plug a laptop into the TV.',
       'Go to kidspc.online and choose Parent sign in, then "Email me a code instead". Type the 6 digits from your phone — no long password on a remote.',
-      'Add it to the TV\'s home screen so it opens like an app.',
+      "Add it to the TV's home screen so it opens like an app.",
       'Hand over the remote. Your child picks their face, types their code, and moves with the arrows and OK.',
     ],
   },
@@ -92,7 +89,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     summary: 'Forgotten code, wrong limits, or a session that needs to end now.',
     seconds: 60,
     steps: [
-      'Open the parent dashboard and choose the child.',
+      'Once profiles are available, unlock parent settings with a password or email code and choose the child.',
       'Reset the limits, set a new code, clear the scores, or stop the session — each on its own.',
       'Resetting a forgotten code does not touch anything else they have done.',
     ],

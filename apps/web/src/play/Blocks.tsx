@@ -113,11 +113,11 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
       return;
     }
     const timer = later(() => {
-      setRobot((current) => {
-        const command = program[step]!;
-        if (command === 'left') return { ...current, facing: (current.facing + 3) % 4 };
-        if (command === 'right') return { ...current, facing: (current.facing + 1) % 4 };
-
+      const current = robot;
+      const command = program[step]!;
+      if (command !== 'forward') {
+        setRobot({ ...current, facing: (current.facing + (command === 'left' ? 3 : 1)) % 4 });
+      } else {
         const [dx, dy] = DELTAS[current.facing]!;
         const x = current.x + dx;
         const y = current.y + dy;
@@ -126,22 +126,23 @@ export function BlocksGame({ activity }: { activity: ActivityApi }) {
         if (offGrid || intoWall) {
           setOutcome('crashed');
           setRunning(false);
-          return current;
+          return;
         }
         if (x === level.goal[0] && y === level.goal[1]) {
           setOutcome('won');
           setRunning(false);
           const solvedNow = solved + 1;
           setSolved(solvedNow);
+          activity.milestone?.();
           activity.report('puzzles_solved', solvedNow);
           activity.report('level', levelIndex + 1);
         }
-        return { ...current, x, y };
-      });
+        setRobot({ ...current, x, y });
+      }
       setStep((s) => s + 1);
     }, 420);
     return () => cancel(timer);
-  }, [running, step, program, level, levelIndex, solved, activity]);
+  }, [running, step, program, level, levelIndex, solved, activity, robot]);
 
   /*
    * The same three blocks, on three keys.

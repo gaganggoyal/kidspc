@@ -17,6 +17,7 @@ export type ProgressMetric =
 
 export interface ActivityApi {
   owner?: string;
+  milestone?: () => void;
   /**
    * Report a result. Numbers only, by design -- a child's own words, drawings
    * and code stay on their device and are never sent anywhere.

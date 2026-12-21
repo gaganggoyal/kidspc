@@ -184,6 +184,7 @@ export function IndiaGame({ activity }: { activity: ActivityApi }) {
       if (choice === question.answer) {
         const rightNow = right + 1;
         setRight(rightNow);
+        if (rightNow === 3) activity.milestone?.();
         setVerdict('right');
         activity.report('puzzles_solved', rightNow);
         activity.report('accuracy_pct', Math.round((rightNow / askedNow) * 100));

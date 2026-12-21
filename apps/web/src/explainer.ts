@@ -9,10 +9,9 @@
  * The source that renders it lives in tools/video/; `pnpm video` rebuilds it.
  */
 export const EXPLAINER = {
-  title: 'How Online Kids PC works on your TV',
+  title: 'Preview of planned KidsPC family controls on TV',
   description:
-    'An 80-second tour: open kidspc.online in your TV browser, sign in with a code from your ' +
-    'phone, set your child’s minutes, and hand over the remote. No ads, no chat, nothing to install.',
+    'An early demonstration of household sign-in, time limits and remote controls. Child profiles await parent verification. The Free Arcade is available now.',
   src: '/media/how-it-works.mp4',
   poster: '/media/how-it-works.jpg',
   captions: '/media/how-it-works.en.vtt',

@@ -1,11 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import {
-  createOrderInput,
-  monthlyPriceInr,
-  newId,
-  planById,
-  trialDaysFor,
-} from '@kidpc/shared';
+import { createOrderInput, monthlyPriceInr, newId, planById } from '@kidpc/shared';
 import { eq } from 'drizzle-orm';
 import { deskAddress } from '../config.js';
 import type { AppContext } from '../context.js';
@@ -23,7 +17,7 @@ import { orderInternalEmail, orderReceivedEmail } from '../email/templates.js';
  *
  * It also takes no payment details, because there is no payment integration.
  * What it does is record the request and send two messages: a confirmation to
- * the household, and a notification to whoever will send the payment link.
+ * the household, and a notification to the waitlist team.
  */
 export function registerOrderRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config, repos } = ctx;
@@ -40,20 +34,7 @@ export function registerOrderRoutes(app: FastifyInstance, ctx: AppContext): void
      */
     const quotedInr = monthlyPriceInr(plan, input.children);
 
-    /*
-     * The referral code has already been normalised, or turned into null,
-     * by the schema. It is never validated against a real guardian here: the
-     * lookup is a scan, it can legitimately return nothing, and a household
-     * that pasted a code slightly wrong must not be turned away at the point
-     * of buying. The longer trial is honoured on the strength of the code
-     * looking like one; whether anyone gets rewarded for it is decided later,
-     * by a person, from `pnpm orders referrer`.
-     */
     const referralCode = input.referralCode ?? null;
-    // Per plan: a code lengthens a trial and never invents one, so arriving on
-    // someone's link does not conjure a free fortnight of streamed desktop.
-    const trialDays = trialDaysFor(plan, { referred: Boolean(referralCode) });
-
     // A signed-in guardian gets their request linked to their account; a
     // stranger does not, and neither is asked to prove anything here.
     const guardianId = req.principal?.kind === 'guardian' ? req.principal.guardianId : null;
@@ -79,8 +60,6 @@ export function registerOrderRoutes(app: FastifyInstance, ctx: AppContext): void
         children: input.children,
         quotedInr,
         publicUrl: config.PUBLIC_URL,
-        trialDays,
-        referred: Boolean(referralCode),
       }),
     );
 
@@ -118,16 +97,9 @@ export function registerOrderRoutes(app: FastifyInstance, ctx: AppContext): void
       planName: plan.name,
       children: input.children,
       quotedInr,
-      trialDays,
+      trialDays: 0,
       referred: Boolean(referralCode),
-      // The client shows this rather than composing its own promise, so the
-      // page and the email cannot come to say different things.
-      message:
-        trialDays > 0 && referralCode
-          ? `Thank you — we have your request, and the code you arrived with. We will email you a payment link shortly, and your first ${trialDays} days are free rather than the usual ${plan.trialDays}. No card details were asked for or stored.`
-          : trialDays > 0
-            ? `Thank you — we have your request. We will email you a payment link shortly, and your first ${trialDays} days are free. No card details were asked for or stored.`
-            : `Thank you — we have your request. ${plan.name} has no free trial, so the link we email you starts the subscription. No card details were asked for or stored.`,
+      message: `You joined the ${plan.name} waitlist. We will email you about availability. No subscription has started.`,
     };
   });
 

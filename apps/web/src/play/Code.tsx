@@ -73,6 +73,7 @@ export function Playground({ activity }: { activity: ActivityApi }) {
     setPreview(source);
     setRunId((n) => n + 1);
     runs.current += 1;
+    if (source.html.trim() && source.html.trim() !== preview.html.trim()) activity.milestone?.();
     activity.report('score', runs.current);
     draft.edit(() => JSON.stringify(source));
     draft.flush();

@@ -6,7 +6,6 @@ import {
   CATALOG,
   CONTACT_EMAIL,
   FOUNDERS,
-  PLANS,
   PRODUCT_NAME,
   findApp,
   localApps,
@@ -24,7 +23,8 @@ import { faqs } from './faq';
  * generic title -- which is the right default for the signed-in screens, and
  * the reason every public one is listed.
  */
-export const SITE_URL = (import.meta.env.VITE_PUBLIC_URL as string | undefined) ?? 'https://kidspc.online';
+export const SITE_URL =
+  (import.meta.env.VITE_PUBLIC_URL as string | undefined) ?? 'https://kidspc.online';
 export const OG_IMAGE = '/og.png';
 
 export interface PageMeta {
@@ -95,7 +95,7 @@ function home(): PageMeta {
     title: `${PRODUCT_NAME} — A Safe Computer for Kids on Your Smart TV`,
     description:
       `Turn your smart TV into a safe first computer for children aged ${min}–${max}. ` +
-      'Learning games played with the TV remote, screen-time limits, no ads, no chat. Try it free.',
+      'Learning games played with the TV remote, a family controls preview, no ads, no chat. Try it free.',
     index: true,
     priority: 1,
     changefreq: 'weekly',
@@ -120,16 +120,9 @@ function home(): PageMeta {
         operatingSystem: 'Any web browser, including smart TVs (Fire TV, Samsung, LG)',
         description:
           'A safe, time-limited computer for children on the TV you already own: learning games ' +
-          'played with the remote, parental time limits, no adverts and no tracking.',
+          'played with the remote, sample parental controls, no adverts and no tracking.',
         inLanguage: 'en-IN',
         audience: { '@type': 'PeopleAudience', suggestedMinAge: min, suggestedMaxAge: max },
-        offers: PLANS.map((plan) => ({
-          '@type': 'Offer',
-          name: plan.name,
-          price: plan.offerPriceInr,
-          priceCurrency: 'INR',
-          category: 'subscription',
-        })),
         publisher: { '@id': `${SITE_URL}/#organization` },
       },
       videoObject(),
@@ -157,7 +150,12 @@ function arcade(): PageMeta {
     index: true,
     priority: 0.9,
     changefreq: 'weekly',
-    jsonLd: [breadcrumbs([['Home', '/'], ['Free games', '/try']])],
+    jsonLd: [
+      breadcrumbs([
+        ['Home', '/'],
+        ['Free games', '/try'],
+      ]),
+    ],
   };
 }
 
@@ -193,7 +191,13 @@ const STATIC: Record<string, Omit<PageMeta, 'path'>> = {
     index: true,
     priority: 0.6,
     changefreq: 'monthly',
-    jsonLd: [organization(), breadcrumbs([['Home', '/'], ['About us', '/about']])],
+    jsonLd: [
+      organization(),
+      breadcrumbs([
+        ['Home', '/'],
+        ['About us', '/about'],
+      ]),
+    ],
   },
   '/contact': {
     title: `Contact Us${SUFFIX}`,
@@ -220,7 +224,8 @@ const STATIC: Record<string, Omit<PageMeta, 'path'>> = {
   },
   '/refunds': {
     title: `Cancellations & Refunds${SUFFIX}`,
-    description: 'Cancel any time, from the parent dashboard. How refunds work, and how long they take.',
+    description:
+      'Cancel any time, from the parent dashboard. How refunds work, and how long they take.',
     index: true,
     priority: 0.3,
     changefreq: 'yearly',

@@ -42,7 +42,13 @@ function StepCard({ step, index }: { step: GuideStep; index: number }) {
             >
               <source src={`/guide/${step.video}`} type="video/mp4" />
               {step.captions && (
-                <track kind="captions" src={`/guide/${step.captions}`} srcLang="en" label="English" default />
+                <track
+                  kind="captions"
+                  src={`/guide/${step.captions}`}
+                  srcLang="en"
+                  label="English"
+                  default
+                />
               )}
             </video>
           ) : (
@@ -62,14 +68,18 @@ function StepCard({ step, index }: { step: GuideStep; index: number }) {
   );
 }
 
-export function HowItWorks() {
+export function HowItWorks({ index, label }: { index: string; label: string }) {
   return (
-    <section className="band" id="how">
+    <section className="band chapter" id="setup" data-ch={index} data-title={label}>
       <div className="home-section">
+        <p className="kicker">
+          <span className="kicker-n">{index}</span>
+          <span>{label}</span>
+        </p>
         <h2>How it works</h2>
         <p className="lede">
-          Setting up takes about five minutes, once, on any device. Your child never needs to do
-          any of it.
+          Child profiles will require verified parent consent. For now, try the fictional household
+          above.
         </p>
         <ol className="guide-steps">
           {GUIDE_STEPS.map((step, i) => (

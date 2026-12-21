@@ -81,9 +81,10 @@ describe('what a parent actually shares', () => {
     expect(text).not.toContain('Meera');
   });
 
-  it('lengthens a trial and never invents one', () => {
+  it('offers no trial with or without a referral', () => {
     const lite = planById('lite');
     const pro = planById('pro');
+    expect(lite.trialDays).toBe(0);
     expect(trialDaysFor(lite)).toBe(lite.trialDays);
     expect(trialDaysFor(lite, { referred: true })).toBe(lite.trialDays + REFERRAL_BONUS_DAYS);
     // Pro streams a Linux desktop on hardware we pay for. A code must not be

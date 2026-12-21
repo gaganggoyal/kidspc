@@ -339,18 +339,10 @@ export function welcomeEmail(input: {
       heading: `Welcome, ${input.displayName}`,
       preheader: 'Your parent account is ready. Here is what happens next.',
       blocks: [
-        `Your ${PRODUCT_NAME} parent account is ready. Add your children from the household screen, and set their limits from Parent settings.`,
+        `Your ${PRODUCT_NAME} parent account is ready. Try time limits and activity controls with our fictional sample household in Parent Settings.`,
         { button: { url: `${input.publicUrl}/household`, label: 'Open your household' } },
-        'A few things worth knowing before you set up a child:',
-        '- You choose the minutes per day and per week, and the hours of the day they apply.',
-        '- You choose which activities and games each child can open.',
-        '- Nothing your child writes, draws or codes is uploaded. It stays on their device.',
-        // Said here as well as on the site, because this is the message a parent
-        // still has in their inbox when they wonder why the profile will not open.
-        'One honest note: before a child profile can be used, we have to verify that you are their parent or guardian. That check is required by the DPDP Act and we are still putting it in place, so child profiles are not usable just yet. Your account and settings are unaffected, and we will write to you when it is ready.',
-        {
-          note: `On the TV, sign in once at ${input.publicUrl}/signin. After that a child only ever types their four-digit code.`,
-        },
+        'Before you add a child we must verify that you are their parent or guardian. Verification is not yet available.',
+        `Play all 19 activities at ${input.publicUrl}/try without an account. Household time limits do not apply to the Free Arcade.`,
       ],
     },
     input.publicUrl,
@@ -402,38 +394,23 @@ export function orderReceivedEmail(input: {
   children: number;
   quotedInr: number;
   publicUrl: string;
-  /**
-   * Total free days: longer when they arrived on someone's code, and zero on a
-   * plan with no trial. Required rather than defaulted -- a default here is how
-   * a Pro customer gets told about a free week that does not exist.
-   */
-  trialDays: number;
-  referred?: boolean;
 }): Composed {
   const greeting = input.contactName ? `Hello ${input.contactName},` : 'Hello,';
-  const { trialDays } = input;
   return compose(
     'order_received',
     input.to,
     `Your ${PRODUCT_NAME} ${input.plan.name} request`,
     {
       heading: `We have your ${input.plan.name} request`,
-      preheader: 'A payment link follows shortly. Nothing to do until then.',
+      preheader: 'We will email you about availability.',
       blocks: [
         greeting,
-        `Thank you — we have your request for ${PRODUCT_NAME} ${input.plan.name}, for ${input.children} ${input.children === 1 ? 'child' : 'children'}, at ${formatInr(input.quotedInr)} per month.`,
-        'We will email you a payment link shortly. There is nothing to do until then, and we have not asked for or stored any card details.',
-        trialDays === 0
-          ? `${input.plan.name} does not come with a free trial — the link starts the subscription, and the first month is charged when you use it.`
-          : input.referred
-            ? `Someone sent you here, so your first ${trialDays} days are free rather than the usual ${input.plan.trialDays}. The link will not charge you today.`
-            : `Your first ${trialDays} days are free, so the link will not charge you today.`,
-        input.plan.pending
-          ? `About ${input.plan.name}: ${input.plan.pending} We will tell you the moment it opens, and you will not be billed for it before then.`
-          : `You can already create your account and set up your household at ${input.publicUrl}/signin`,
-        {
-          note: 'If you did not make this request, please ignore this message — no account or charge has been created.',
-        },
+        `You joined the ${input.plan.name} waitlist for ${input.children} ${input.children === 1 ? 'child' : 'children'}. The estimate is ${formatInr(input.quotedInr)} per month.`,
+        input.plan.id === 'lite'
+          ? 'Child profiles await parent verification. Try the sample household for now.'
+          : 'Pro is coming soon.',
+        'We will email you about availability. No subscription has started.',
+        `Play the Free Arcade now at ${input.publicUrl}/try`,
       ],
     },
     input.publicUrl,
@@ -469,56 +446,7 @@ export function orderInternalEmail(input: {
         `- Existing account: ${input.guardianId ?? 'no'}`,
         `- Referred by: ${input.referralCode ?? '(nobody)'}`,
         `- Order id: ${input.orderId}`,
-        'Send the payment link, then move the order to link_sent.',
-        ...(input.referralCode
-          ? [
-              `This household came in on a code. Run "pnpm orders referrer ${input.referralCode}" to find out whose month to credit, and do it only after they pay.`,
-            ]
-          : []),
-      ],
-    },
-    input.publicUrl,
-  );
-}
-
-/**
- * The message the whole order flow exists to produce.
- *
- * Sent by hand, from `pnpm orders send`, because the payment link is created by
- * hand -- there is no payment provider wired in. When one is, this template is
- * where the generated link goes and the rest of the flow does not change.
- */
-export function paymentLinkEmail(input: {
-  to: string;
-  contactName?: string | null;
-  plan: Plan;
-  children: number;
-  quotedInr: number;
-  paymentUrl: string;
-  publicUrl: string;
-  /** Zero on a plan with no trial. See orderReceivedEmail for why it is required. */
-  trialDays: number;
-}): Composed {
-  const { trialDays } = input;
-  return compose(
-    'payment_link',
-    input.to,
-    `Your ${PRODUCT_NAME} ${input.plan.name} payment link`,
-    {
-      heading: `Your ${input.plan.name} payment link`,
-      preheader:
-        trialDays === 0
-          ? 'Start your subscription whenever you are ready.'
-          : `Your first ${trialDays} days are free.`,
-      blocks: [
-        input.contactName ? `Hello ${input.contactName},` : 'Hello,',
-        `Here is the link to start your ${PRODUCT_NAME} ${input.plan.name} subscription for ${input.children} ${input.children === 1 ? 'child' : 'children'}, at ${formatInr(input.quotedInr)} per month:`,
-        { button: { url: input.paymentUrl, label: 'Start my subscription' } },
-        trialDays === 0
-          ? `${input.plan.name} has no free trial, so following this link starts the subscription. You can cancel it at any time and you will not be charged again.`
-          : `Your first ${trialDays} days are free. You can cancel before they are up and nothing will be taken.`,
-        `If you have not created your account yet, you can do that at ${input.publicUrl}/signin — it takes about two minutes.`,
-        { note: 'Reply to this email if anything looks wrong. A person reads it.' },
+        'Waitlist only. No subscription or referral reward has started.',
       ],
     },
     input.publicUrl,
