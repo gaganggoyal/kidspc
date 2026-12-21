@@ -81,7 +81,7 @@ export function TryIt() {
     const Game = app ? GAMES[app.id] : undefined;
     if (!app || !Game) return <NotFound />;
     return (
-      <DemoShell key={app.id} appId={app.id} title={app.name}>
+      <DemoShell key={app.id} app={app}>
         {(activity) => <GameSlot Game={Game} activity={activity} />}
       </DemoShell>
     );

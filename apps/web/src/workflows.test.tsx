@@ -6,13 +6,16 @@ import { BlocksGame } from './play/Blocks';
 import { Playground } from './play/Code';
 import { paths } from './play/paths';
 import { GameSlot, type Game } from './play/games';
+import { recordPreviewBest } from './play/previewProgress';
 import { act, lazy, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Routes, Route, Link } from 'react-router-dom';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import {
+  CATALOG,
   challengeForWeek,
   findApp,
+  localApps,
   nextChallengeAt,
   PLANS,
   formatInr,
@@ -306,15 +309,29 @@ it('moves the Paint cursor, stamps with OK and names every brush and colour', as
   expect(localStorage.getItem(draftKey('paint', activity))).toBe('drawing');
 });
 
+it('titles each grown-up card with the current activity even after playing other games', async () => {
+  const apps = localApps(CATALOG);
+  expect(apps).toHaveLength(19);
+  recordPreviewBest('typing', 'words_per_minute', 21);
+  for (const app of apps) {
+    await render(
+      <DemoShell key={app.id} app={app}>
+        {() => null}
+      </DemoShell>,
+    );
+    await click('Show a grown-up');
+    expect(q('[role=dialog] .cert-title').textContent, app.id).toBe(app.name);
+    expect(q('.cert-stats dt')?.textContent).toBe(
+      app.id === 'typing' ? 'Typing Garden — Typing speed' : undefined,
+    );
+  }
+});
+
 it.each(['spell', 'numbers'])(
   'isolates %s input, pauses timers and restores focus for all TV Back keys',
   async (appId) => {
     const Game = appId === 'spell' ? SpellGame : NumbersGame;
-    await render(
-      <DemoShell title={appId} appId={appId}>
-        {(api) => <Game activity={api} />}
-      </DemoShell>,
-    );
+    await render(<DemoShell app={findApp(appId)!}>{(api) => <Game activity={api} />}</DemoShell>);
     const trigger = button('Show a grown-up');
     for (const back of ['Escape', 'Backspace', 'BrowserBack', 'GoBack', 'XF86Back', 461, 10009]) {
       const timer = vi.fn();
@@ -354,7 +371,7 @@ it('gates share, copy and WhatsApp with an anonymous outgoing preview', async ()
     <ShowAGrownUp
       open
       onClose={() => {}}
-      challenge={challengeForWeek(new Date())}
+      app={findApp('writer')!}
       childName="Mira"
       achievements={[{ label: 'Stars', value: '878' }]}
     />,
@@ -614,7 +631,7 @@ async function startPath(path: (typeof paths)[number]) {
             key={id}
             path={'/try/' + id}
             element={
-              <DemoShell key={id} title={id} appId={id}>
+              <DemoShell key={id} app={findApp(id)!}>
                 {(api) => <Step activity={api} />}
               </DemoShell>
             }

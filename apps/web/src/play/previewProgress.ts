@@ -61,12 +61,12 @@ export function recordPreviewBest(appId: string, metric: ProgressMetric, value: 
   write(bests);
 }
 
-/** Everything worth putting on a card, newest activity first is not knowable -- so catalogue order. */
-export function previewAchievements(): Array<{ label: string; value: string }> {
+export function previewAchievements(activityId?: string): Array<{ label: string; value: string }> {
   const bests = read();
   return Object.entries(bests)
     .flatMap(([key, value]) => {
       const [appId, metric] = key.split(':') as [string, ProgressMetric];
+      if (activityId !== undefined && appId !== activityId) return [];
       const app = findApp(appId);
       const label = METRIC_LABEL[metric];
       // A metric or an app we have since removed: drop it rather than print a

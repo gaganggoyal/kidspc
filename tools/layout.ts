@@ -205,11 +205,18 @@ async function check(route, width) {
       }
     }
   }
-  if (width === 1280 && route === '/') {
+  if (route === '/') {
     const skip = doc.querySelector('.skip');
     skip.focus();
-    if (skip.getBoundingClientRect().left < doc.querySelector('.wordmark img').getBoundingClientRect().right)
-      issue = 'skip link covers logo';
+    const rect = skip.getBoundingClientRect();
+    for (const link of doc.querySelectorAll('header a')) {
+      const r = link.getBoundingClientRect();
+      if (rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top)
+        issue = 'skip link covers ' + link.textContent;
+    }
+    skip.blur();
+  }
+  if (width === 1280 && route === '/') {
     const checkbox = doc.querySelector('#how input[type=checkbox]');
     if (checkbox.offsetWidth < 20 || checkbox.offsetHeight < 20) issue = 'small sample checkbox';
     const cards = [...doc.querySelectorAll('.plans article')];

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { PRODUCT_NAME, type Challenge, referralLink, whatsappShareUrl } from '@kidpc/shared';
+import {
+  PRODUCT_NAME,
+  type CatalogApp,
+  challengeForWeek,
+  referralLink,
+  whatsappShareUrl,
+} from '@kidpc/shared';
 
 import { useBackKey } from '../tv';
 import { pauseGame, resumeGame } from '../play/gameTime';
@@ -30,7 +36,7 @@ export interface Achievement {
 export function ShowAGrownUp({
   open,
   onClose,
-  challenge,
+  app,
   achievements,
   childName,
   askForName = false,
@@ -38,7 +44,7 @@ export function ShowAGrownUp({
 }: {
   open: boolean;
   onClose: () => void;
-  challenge: Challenge;
+  app: CatalogApp;
   achievements: readonly Achievement[];
   childName?: string | null;
   /** The preview has no account, so it offers a name field. Stays on-device. */
@@ -88,6 +94,8 @@ export function ShowAGrownUp({
 
   if (!open) return null;
 
+  const weekly = challengeForWeek(new Date());
+  const challenge = weekly.appId === app.id ? weekly : null;
   const origin = window.location.origin;
 
   const who = name.trim();
@@ -131,8 +139,9 @@ export function ShowAGrownUp({
       <div className="sheet" role="dialog" aria-modal="true" aria-label="Show a grown-up">
         <div className="certificate" id="certificate">
           <p className="cert-eyebrow">{PRODUCT_NAME}</p>
-          <h2 className="cert-title">{who ? `${who} made something` : 'Something got made'}</h2>
+          <h2 className="cert-title">{app.name}</h2>
           <p className="cert-date">
+            {who && `${who} · `}
             {new Date().toLocaleDateString('en-IN', {
               weekday: 'long',
               day: 'numeric',
@@ -140,11 +149,13 @@ export function ShowAGrownUp({
             })}
           </p>
 
-          <div className="cert-challenge">
-            <span className="cert-label">This week&apos;s challenge</span>
-            <strong>{challenge.title}</strong>
-            <p className="muted small">{challenge.prompt}</p>
-          </div>
+          {challenge && (
+            <div className="cert-challenge">
+              <span className="cert-label">This week&apos;s challenge</span>
+              <strong>{challenge.title}</strong>
+              <p className="muted small">{challenge.prompt}</p>
+            </div>
+          )}
 
           {achievements.length > 0 && (
             <dl className="cert-stats">
@@ -157,7 +168,7 @@ export function ShowAGrownUp({
             </dl>
           )}
 
-          <p className="cert-note">{challenge.grownUp}</p>
+          <p className="cert-note">{challenge?.grownUp ?? app.tagline}</p>
         </div>
 
         <div className="sheet-actions no-print">

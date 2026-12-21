@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { paths } from './paths';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { AGE_BAND_SPECS, challengeForWeek, findApp } from '@kidpc/shared';
+import { AGE_BAND_SPECS, type CatalogApp, findApp } from '@kidpc/shared';
 import type { ActivityApi } from './ActivityShell';
 import { previewAchievements, previewBest, recordPreviewBest } from './previewProgress';
 import { useAutoFocusFirst, useBackKey, useSpatialNavigation } from '../tv';
@@ -33,14 +33,13 @@ import { BUILDS, samples } from './about';
 const INVITE_AFTER_MS = 3 * 60_000;
 
 export function DemoShell({
-  appId,
-  title,
+  app,
   children,
 }: {
-  appId: string;
-  title: string;
+  app: CatalogApp;
   children: (api: ActivityApi) => React.ReactNode;
 }) {
+  const appId = app.id;
   const navigate = useNavigate();
   const { state } = useLocation();
   const path = paths.find(
@@ -63,7 +62,6 @@ export function DemoShell({
   const [inviting, setInviting] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [showing, setShowing] = useState(false);
-  const challenge = challengeForWeek(new Date());
 
   const leave = useCallback(() => navigate('/try'), [navigate]);
 
@@ -113,9 +111,9 @@ export function DemoShell({
           </button>
           <h1>
             <span className="bar-glyph" aria-hidden="true">
-              {findApp(appId)?.glyph}
+              {app.glyph}
             </span>
-            {title}
+            {app.name}
           </h1>
           <SoundToggle />
           <div className="row" style={{ gap: 8 }}>
@@ -171,8 +169,8 @@ export function DemoShell({
         <ShowAGrownUp
           open={showing}
           onClose={() => setShowing(false)}
-          challenge={challenge}
-          achievements={previewAchievements()}
+          app={app}
+          achievements={previewAchievements(appId)}
           askForName
         />
       )}

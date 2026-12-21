@@ -82,6 +82,8 @@
 
 html, body, #root { height: 100%; }
 
+a { color: var(--accent); }
+
 body {
   margin: 0;
   background: var(--bg);
@@ -3704,6 +3706,13 @@ html body :focus-visible, html[data-input="key"] body :focus:not(main) {
   padding: 14px;
   white-space: nowrap;
 }
-.skip:focus { transform: translateX(-50%); }
+/* Give the link its own row even when the navigation wraps. */
+.skip:focus {
+  position: static;
+  display: block;
+  width: fit-content;
+  margin-inline: auto;
+  transform: none;
+}
 .arcade-hero .hero-card {min-height:19rem}
 @media(max-width:600px){.arcade-hero .hero-card{min-height:25rem}}
