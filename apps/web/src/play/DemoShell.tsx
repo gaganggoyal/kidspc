@@ -44,11 +44,21 @@ export function DemoShell({
   const navigate = useNavigate();
   const { state } = useLocation();
   const path = paths.find(
-    (p) =>
-      state?.path === p.first &&
-      (p.first === appId || (p.next === appId && state.completed === p.first)),
+    (p) => state?.path === p.first && (p.first === appId || p.next === appId),
   );
   const [complete, setComplete] = useState(false);
+  // Following the About link early must not award an unplayed milestone.
+  const other = path && (appId === path.first ? path.next : path.first);
+  const next = other && state.completed !== other ? other : undefined;
+  const nextLink = next && (
+    <Link
+      className={complete ? 'btn primary' : undefined}
+      to={'/try/' + next}
+      state={{ path: path?.first, completed: complete ? appId : undefined }}
+    >
+      Next · {findApp(next)?.name}
+    </Link>
+  );
   useAutoFocusFirst([complete], complete);
   const [inviting, setInviting] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -58,6 +68,7 @@ export function DemoShell({
   const leave = useCallback(() => navigate('/try'), [navigate]);
 
   useEffect(() => {
+    document.querySelector('.tv.activity')?.scrollIntoView?.();
     const timer = setTimeout(() => setInviting(true), INVITE_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
@@ -94,60 +105,55 @@ export function DemoShell({
   );
 
   return (
-    <div className="tv activity">
-      <header className="activity-bar">
-        <button onClick={leave} aria-label="Back to the activities">
-          ← Back
-        </button>
-        <h1>
-          <span className="bar-glyph" aria-hidden="true">
-            {findApp(appId)?.glyph}
-          </span>
-          {title}
-        </h1>
-        <SoundToggle />
-        <div className="row" style={{ gap: 8 }}>
-          <span className="pill">Free preview</span>
-          <button
-            onClick={(e) => {
-              e.currentTarget.focus();
-              setShowing(true);
-            }}
-          >
-            Show a grown-up
+    <>
+      <div className="tv activity">
+        <header className="activity-bar">
+          <button onClick={leave} aria-label="Back to the activities">
+            ← Back
           </button>
-        </div>
-      </header>
+          <h1>
+            <span className="bar-glyph" aria-hidden="true">
+              {findApp(appId)?.glyph}
+            </span>
+            {title}
+          </h1>
+          <SoundToggle />
+          <div className="row" style={{ gap: 8 }}>
+            <span className="pill">Free preview</span>
+            <button
+              onClick={(e) => {
+                e.currentTarget.focus();
+                setShowing(true);
+              }}
+            >
+              Show a grown-up
+            </button>
+          </div>
+        </header>
 
-      {path && !complete && <div className="notice small">{path.task}</div>}
-      <main id="content" tabIndex={-1} className="activity-body" data-focus-root>
-        {complete && path ? (
-          <section className="card stack" role="status">
-            {appId === path.first ? (
-              <>
-                <h2>First step complete!</h2>
-                <Link
-                  className="btn primary"
-                  to={'/try/' + path.next}
-                  state={{ path: path.first, completed: path.first }}
-                >
-                  Next · {findApp(path.next)?.name}
-                </Link>
-              </>
-            ) : (
-              <>
-                <h2>Path complete!</h2>
-                <p>For parents · {path.takeaway}</p>
-                <Link to="/try">Return to the arcade</Link>
-              </>
-            )}
-          </section>
-        ) : (
-          children(activityApi)
-        )}
-      </main>
-
-      <AboutActivity appId={appId} />
+        {path && !complete && <div className="notice small">{path.task}</div>}
+        <main id="content" tabIndex={-1} className="activity-body" data-focus-root>
+          {complete && path ? (
+            <section className="card stack" role="status">
+              {nextLink ? (
+                <>
+                  <h2>{appId === path.first ? 'First step complete!' : 'Step complete!'}</h2>
+                  {nextLink}
+                </>
+              ) : (
+                <>
+                  <h2>Path complete!</h2>
+                  <p>For parents · {path.takeaway}</p>
+                  <Link to="/try">Return to the arcade</Link>
+                </>
+              )}
+            </section>
+          ) : (
+            children(activityApi)
+          )}
+        </main>
+      </div>
+      <AboutActivity appId={appId} pathActive={!!path} nextLink={nextLink} />
 
       {inviting && !dismissed && (
         <aside className="invite-bar no-print">
@@ -170,7 +176,7 @@ export function DemoShell({
           askForName
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -180,7 +186,15 @@ export function DemoShell({
  * results, and a page that is only a game says nothing to the parent who found
  * it there.
  */
-function AboutActivity({ appId }: { appId: string }) {
+function AboutActivity({
+  appId,
+  pathActive,
+  nextLink,
+}: {
+  appId: string;
+  pathActive: boolean;
+  nextLink: React.ReactNode;
+}) {
   const app = findApp(appId);
   if (!app) return null;
   const [task, related] = samples[appId]!;
@@ -208,7 +222,11 @@ function AboutActivity({ appId }: { appId: string }) {
         </li>
       </ul>
       <p className="row">
-        <Link to={'/try/' + related}>Next · {findApp(related)?.name}</Link>
+        {nextLink || (
+          <Link to={'/try/' + related}>
+            {pathActive ? 'More' : 'Next'} · {findApp(related)?.name}
+          </Link>
+        )}
         <Link to="/try">More free games</Link>
         <Link to="/">How Online Kids PC works</Link>
       </p>

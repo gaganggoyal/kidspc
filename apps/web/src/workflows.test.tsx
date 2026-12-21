@@ -12,6 +12,7 @@ import { MemoryRouter, Routes, Route, Link } from 'react-router-dom';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import {
   challengeForWeek,
+  findApp,
   nextChallengeAt,
   PLANS,
   formatInr,
@@ -293,8 +294,14 @@ it('moves the Paint cursor, stamps with OK and names every brush and colour', as
     expect(tool.getAttribute('aria-label')).toContain(tool.textContent!.trim());
   await click('Large');
   key('ArrowRight', 0, canvas);
+  expect(q('.paint-cursor').style.left).toBe('54%');
+  expect(ctx.arc).not.toHaveBeenCalled();
   key('Enter', 0, canvas);
   expect(ctx.arc).toHaveBeenCalledWith(54, 50, 18, 0, 2 * Math.PI);
+  await click('Blue');
+  canvas.focus();
+  for (let i = 0; i < 12; i++) key('ArrowRight', 0, canvas);
+  expect(document.activeElement).toBe(button('Blue'));
   await render(null);
   expect(localStorage.getItem(draftKey('paint', activity))).toBe('drawing');
 });
@@ -490,6 +497,28 @@ it('replaces unsaved edits on Reset to recommended → Save and explains usage',
     expect.objectContaining({ 'x-adult-approval': 'single-use' }),
   );
 });
+it('retires wrong answers individually and locks a solved quick round until Next', async () => {
+  await render(<HomeChapters />);
+  const answers = () => [...document.querySelectorAll<HTMLButtonElement>('.quick .answers button')];
+  const disabled = () => answers().map((b) => b.disabled);
+  await click('10');
+  expect(disabled()).toEqual([true, false, false, false]);
+  expect(q('.quick .wrong').textContent).toBe('10');
+  expect(q('.quick [role=status]').textContent).toBe('Try again. You can do it!');
+  await click('11');
+  expect(disabled()).toEqual([true, false, true, false]);
+  await click('12');
+  expect(disabled()).toEqual([true, true, true, true]);
+  expect(q('.quick .correct').textContent).toBe('12');
+  expect(document.querySelectorAll('.quick .wrong')).toHaveLength(2);
+  await click('14');
+  expect(q('.quick [role=status]').textContent).toBe('You got it!');
+  await click('Next round');
+  expect(disabled()).toEqual([false, false, false, false]);
+  expect(q('.quick .correct, .quick .wrong')).toBeNull();
+  expect(document.activeElement).toBe(answers()[0]);
+});
+
 it('plays a hero round, filters by input and ends a fictional session', async () => {
   await render(<HomeChapters />);
   expect(q('.hero a').getAttribute('href')).toBe('/try/numbers');
@@ -573,7 +602,7 @@ const steps: Record<string, Game> = {
   blocks: BlocksGame,
   code: Playground,
 };
-it.each(paths)('completes both real activities before the ages $ages takeaway', async (path) => {
+async function startPath(path: (typeof paths)[number]) {
   vi.spyOn(Math, 'random').mockReturnValue(0);
   await render(
     <Routes>
@@ -598,6 +627,27 @@ it.each(paths)('completes both real activities before the ages $ages takeaway', 
   expect(link.textContent).toContain(path.input);
   await act(async () => link.click());
   expect(document.body.textContent).toContain(path.task);
+}
+
+it('keeps Colour Echo outstanding when Next opens Spell It before the first milestone', async () => {
+  const path = paths.find((p) => p.first === 'echo')!;
+  await startPath(path);
+  const next = q('.activity-about a');
+  expect(next.textContent).toBe('Next · Spell It');
+  await act(async () => next.click());
+  for (const c of 'cat') key(c);
+  expect(q('main a').getAttribute('href')).toBe('/try/echo');
+  expect(document.body.textContent).not.toContain(path.takeaway);
+});
+
+it.each(paths)('completes both real activities before the ages $ages takeaway', async (path) => {
+  await startPath(path);
+  const assertNext = (selector: string) => {
+    const link = q(selector);
+    expect(link.textContent).toBe('Next · ' + findApp(path.next)?.name);
+    expect(link.getAttribute('href')).toBe('/try/' + path.next);
+  };
+  assertNext('.activity-about a');
   if (path.first === 'echo') {
     await click('Start');
     for (let round = 1; round <= 4; round++) {
@@ -620,7 +670,10 @@ it.each(paths)('completes both real activities before the ages $ages takeaway', 
     for (let i = 0; i < 3; i++) await tick(420);
   }
   expect(q('main h2')?.textContent).toContain('First step complete');
-  await act(async () => q('main a').click());
+  assertNext('main a');
+  assertNext('.activity-about a');
+  await act(async () => q(path.first === 'echo' ? '.activity-about a' : 'main a').click());
+  expect(document.body.textContent).toContain(path.task);
   expect(document.body.textContent).not.toContain(path.takeaway);
   if (path.next === 'spell') {
     for (const c of 'cat') key(c);

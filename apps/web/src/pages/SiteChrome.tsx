@@ -71,6 +71,7 @@ export function SiteFooter() {
           <h2>Product</h2>
           <Link to="/try">Try it free</Link>
           <a href="/#how">How it works</a>
+          <a href="/#safety">Safety</a>
           <a href="/#plans">Plans</a>
           <Link to="/signin">Parent sign in</Link>
         </nav>

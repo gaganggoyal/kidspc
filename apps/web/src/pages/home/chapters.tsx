@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PLANS,
@@ -42,42 +42,60 @@ const rounds = [
 ];
 function MiniRound() {
   const [index, setIndex] = useState(0);
-  const [choice, pick] = useState<number>();
-  const { question, choices, answer } = rounds[index]!;
+  const [picks, setPicks] = useState<number[]>([]);
+  const round = useRef<HTMLElement>(null);
+  const { question, choices, answer } = rounds[index % rounds.length]!;
+  const solved = picks.includes(answer);
+  useEffect(() => {
+    // A disabled answer drops focus. Keep OK and the arrows in this round.
+    if (picks.length || index) {
+      round.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    }
+  }, [picks, index]);
   return (
     <div className="hero-art">
       <div className="tv-frame">
-        <section aria-label="Number Ninja quick round" className="tv-screen stage quick">
+        <section
+          ref={round}
+          aria-label="Number Ninja quick round"
+          className="tv-screen stage quick"
+        >
           <strong>Number Ninja</strong>
           <h2>{question} = ?</h2>
           <div className="answers">
-            {choices.map((n, i) => (
-              <button key={i} aria-pressed={choice === n} onClick={() => pick(n)}>
-                {n}
-              </button>
-            ))}
+            {choices.map((n) => {
+              const picked = picks.includes(n);
+              return (
+                <button
+                  key={n}
+                  disabled={solved || picked}
+                  className={picked ? (n === answer ? 'correct' : 'wrong') : undefined}
+                  onClick={() => setPicks([...picks, n])}
+                >
+                  {n}
+                </button>
+              );
+            })}
           </div>
           <div role="status">
-            {choice === undefined
+            {!picks.length
               ? 'Pick an answer with the arrows and OK, or tap.'
-              : choice === answer
+              : solved
                 ? 'You got it!'
                 : 'Try again. You can do it!'}
           </div>
-          {choice !== undefined && (
-            <div className="row">
-              <button
-                onClick={() => {
-                  setIndex((index + 1) % rounds.length);
-                  pick(undefined);
-                  document.querySelector<HTMLElement>('.quick button')?.focus();
-                }}
-              >
-                Next round
-              </button>
-              <Link to="/try/numbers">Full game →</Link>
-            </div>
-          )}
+          <div className="row" style={{ visibility: picks.length ? 'visible' : 'hidden' }}>
+            <button
+              disabled={!picks.length}
+              onClick={() => {
+                setIndex(index + 1);
+                setPicks([]);
+              }}
+            >
+              Next round
+            </button>
+            {picks.length ? <Link to="/try/numbers">Full game →</Link> : <span>Full game →</span>}
+          </div>
         </section>
       </div>
       <div className="tv-stand" />
@@ -141,7 +159,7 @@ export function HomeChapters() {
             <Link to="/try">All 19 activities and learning paths →</Link>
           </div>
         </section>
-        <section className="home-section stack" data-ch="02" data-title="Family controls">
+        <section className="home-section stack" id="how" data-ch="02" data-title="Family controls">
           <Kicker n="02" title="Family controls" />
           <h2>Try Parent Controls (Demo)</h2>
           <p>
@@ -150,8 +168,8 @@ export function HomeChapters() {
           </p>
           <SampleHousehold />
           <p>
-            <Link to="/signin?new=1">Open a parent account</Link> · Child profiles need verification,
-            which is not yet available.
+            <Link to="/signin?new=1">Open a parent account</Link> · Child profiles need
+            verification, which is not yet available.
           </p>
         </section>
         <section className="band" id="plans" data-ch="03" data-title="Plans">
@@ -198,7 +216,7 @@ export function HomeChapters() {
             Drawings, stories and code stay in this browser. Guest drafts are shared with anyone
             using the Free Arcade here. Clearing browser storage removes them.
           </p>
-          <details id="how">
+          <details>
             <summary>How family setup will work after verification opens</summary>
             <Explainer index="05" label="Tour" />
             <HowItWorks index="06" label="Setup" />

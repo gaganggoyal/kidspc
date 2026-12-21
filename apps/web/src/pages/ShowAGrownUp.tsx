@@ -127,14 +127,8 @@ export function ShowAGrownUp({
   };
 
   return (
-    <div
-      ref={panel}
-      className="sheet-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Show a grown-up"
-    >
-      <div className="sheet">
+    <div ref={panel} className="sheet-backdrop">
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Show a grown-up">
         <div className="certificate" id="certificate">
           <p className="cert-eyebrow">{PRODUCT_NAME}</p>
           <h2 className="cert-title">{who ? `${who} made something` : 'Something got made'}</h2>

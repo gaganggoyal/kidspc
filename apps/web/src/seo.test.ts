@@ -1,3 +1,5 @@
+import { JSDOM } from 'jsdom';
+import { render } from './prerender';
 import { describe, expect, it } from 'vitest';
 import { CATALOG, localApps } from '@kidpc/shared';
 import { headTags, metaFor, publicPages } from './seo';
@@ -11,6 +13,17 @@ import { BUILDS } from './play/about';
  * These are the checks a person would otherwise make by hand in Search
  * Console, weeks after a page went live with the site's generic title.
  */
+it.each(['how', 'safety'])('links both navigation menus to a visible #%s section', (id) => {
+  const home = new JSDOM(render('/')).window.document;
+  const subpage = new JSDOM(render('/about')).window.document;
+  expect(home.querySelectorAll('#' + id)).toHaveLength(1);
+  expect(home.querySelector('main > section#' + id)).toBeTruthy();
+  for (const menu of ['header', 'footer']) {
+    expect(home.querySelector(menu + ' a[href$="#' + id + '"]')).toBeTruthy();
+    expect(subpage.querySelector(menu + ' a[href="/#' + id + '"]')).toBeTruthy();
+  }
+});
+
 describe('every public page', () => {
   const pages = publicPages();
 

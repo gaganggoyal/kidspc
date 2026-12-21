@@ -487,10 +487,13 @@ input[type='text'], input[type='email'], input[type='password'], input[type='num
 
 /* ---- activity frame ---------------------------------------------------- */
 
-.activity {
+.tv.activity {
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   height: 100%;
+  height: 100dvh;
   background: var(--bg);
 }
 
@@ -1056,11 +1059,7 @@ input[type='text'], input[type='email'], input[type='password'], input[type='num
 
 .paint-layout {
   display: grid;
-  /* Sized from the scale, not from a fixed 220px. The swatch grid is five
-     columns of round buttons whose diameter follows the type size, so a column
-     fixed in pixels overflowed and put half the palette underneath the canvas
-     as soon as the type grew. */
-  grid-template-columns: minmax(min-content, calc(var(--font) * 12)) 1fr;
+  grid-template-columns: max(310px, 16em) minmax(0, 1fr);
   gap: var(--pad);
   width: 100%;
   height: 100%;
@@ -1069,6 +1068,7 @@ input[type='text'], input[type='email'], input[type='password'], input[type='num
   .paint-layout {
     grid-template-columns: 1fr;
   }
+  .paint-surface { order: -1; }
 }
 .paint-tools {
   display: flex;
@@ -1090,10 +1090,17 @@ input[type='text'], input[type='email'], input[type='password'], input[type='num
   grid-template-columns: repeat(2, 1fr);
 }
 .paint-tools .chip {
+  padding: 8px;
   min-width: 0;
   justify-content: center;
 }
+.paint-surface {
+  position: relative;
+  min-width: 0;
+  min-height: 160px;
+}
 .paint-canvas {
+  display: block;
   width: 100%;
   height: 100%;
   min-height: 320px;
@@ -1103,24 +1110,42 @@ input[type='text'], input[type='email'], input[type='password'], input[type='num
   touch-action: none;
   cursor: crosshair;
 }
+.tv .paint-canvas:focus {
+  transform: none;
+}
+.paint-cursor {
+  display: none;
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid white;
+  box-shadow: 0 0 0 3px black;
+  pointer-events: none;
+}
+.paint-canvas:focus + .paint-cursor { display: block; }
 .swatches {
   display: grid;
-  /* auto-fit rather than a hard five, so the palette reflows into whatever the
-     column actually is instead of overflowing it. */
-  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.swatch {
-  aspect-ratio: 1;
-  /* Both minimums have to go: the shared button rule sets a 44px floor, and a
-     grid item's automatic minimum size is its content. Either one alone is
-     enough to push the palette out of its column. */
-  min-height: 0;
-  min-width: 0;
-  padding: 0;
-  border-radius: 50%;
-  border: 2px solid var(--edge);
+.paint-tools .swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border-radius: 12px;
+  font-size: 0.78em;
 }
+.swatch span {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.swatch .white { border: 2px solid #808080; }
 .swatch[aria-pressed='true'] {
   box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--accent);
 }
@@ -1978,9 +2003,19 @@ input[type='text'], input[type='email'], input[type='password'], input[type='num
   z-index: 50;
   display: grid;
   place-items: center;
-  padding: var(--pad);
+  padding: 16px;
   background: rgba(0, 0, 0, 0.55);
-  overflow-y: auto;
+}
+@media screen {
+  .sheet {
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sheet > * { flex-shrink: 0; }
+  .sheet .certificate { padding-block: 16px; }
+  .sheet .sheet-actions { padding-block: 12px; }
 }
 .sheet {
   width: min(560px, 100%);
@@ -3375,7 +3410,8 @@ button, .btn, .chip, a, [role='button'], input, textarea, select {
    * overflow to 531.
    */
   .paint-layout { grid-template-rows: minmax(160px, 1fr) auto; }
-  .paint-canvas { order: 1; min-height: 160px; }
+  .paint-canvas { min-height: 160px; }
+  .paint-tools .swatches { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
   .paint-tools { order: 2; }
   /* Full width now, so the four brush sizes fit on one line. */
   .paint-tools .chips { grid-template-columns: repeat(4, 1fr); }
@@ -3394,6 +3430,14 @@ button, .btn, .chip, a, [role='button'], input, textarea, select {
    * of the screen makes the same point in a sentence.
    */
   .activity-bar .pill { display: none; }
+}
+
+/* Leave room for TV-size controls and the learning path prompt at 720p. */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .play-stage { gap: 1.4vh; padding-block: 2vh; }
+  .play-glyph:not(.small) { font-size: 10vh; }
+  .activity-bar + .notice { padding-block: 6px; }
+  .notice + .activity-body .arcade { --board: min(100%, calc(100vh - 9em - 6 * var(--pad) - 52px)); }
 }
 
 /* ---- short: a phone held sideways --------------------------------------- */
@@ -3452,15 +3496,7 @@ button, .btn, .chip, a, [role='button'], input, textarea, select {
    */
   .piano-keys .piano-key.white { height: clamp(118px, 34vh, 300px); }
 
-  /*
-   * Paint's tool column, in the 324px it has when a phone is sideways.
-   *
-   * Measured at 498px before this: eleven swatches four to a row, the brush
-   * sizes two by two, and a sentence of help underneath. Six swatches to a row
-   * and four brushes to a row is 136px, and the hint is the one thing here a
-   * child does not need in front of them to draw.
-   */
-  .paint-tools .swatches { grid-template-columns: repeat(auto-fit, minmax(28px, 1fr)); }
+  /* Keep the brush sizes on one row on a landscape phone. */
   .paint-tools .chips { grid-template-columns: repeat(4, 1fr); }
   .paint-tools > p { display: none; }
 
@@ -3627,6 +3663,7 @@ input.code-input {
 .activity-about ul { margin: 0 0 var(--pad); padding-left: 1.2em; line-height: 1.65; }
 .activity-about strong { color: var(--ink); }
 .activity-about .row { gap: var(--pad); }
+.activity-about a:not(.btn) { color: var(--accent); }
 
 /* Phones. The catalogue is two compact columns rather than nineteen full-width
    cards (three thousand pixels of scrolling before a parent reaches a price),
@@ -3655,16 +3692,18 @@ html body :focus-visible, html[data-input="key"] body :focus:not(main) {
   box-shadow: inset 0 0 0 7px white !important;
   scroll-margin: 1rem;
 }
-.paint-surface {position:relative;min-width:0;min-height:160px}
-.paint-surface i {display:none;position:absolute;transform:translate(-50%,-50%);border-radius:50%;outline:2px solid white;box-shadow:0 0 0 5px black;pointer-events:none}
-.paint-canvas:focus+i {display:block}
-.paint-tools .swatches {grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
-.paint-tools .swatch {aspect-ratio:auto;min-height:44px;border-radius:12px;font-size:.78em;flex-direction:column;gap:2px;padding:6px}
-.swatch span {width:80%;height:.65em;border-radius:8px;border:1px solid #666}
-.paint-tools .chip {padding:8px}
-@media(max-width:760px){.paint-surface{order:-1}}
-
-.skip {position:fixed;left:1rem;top:1rem;z-index:1000;background:var(--surface);padding:14px;transform:translateY(-180%)}
-.skip:focus {transform:none}
+.skip {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  transform: translate(-50%, -180%);
+  z-index: 1000;
+  background: var(--bg);
+  color: var(--accent);
+  font-weight: 700;
+  padding: 14px;
+  white-space: nowrap;
+}
+.skip:focus { transform: translateX(-50%); }
 .arcade-hero .hero-card {min-height:19rem}
 @media(max-width:600px){.arcade-hero .hero-card{min-height:25rem}}

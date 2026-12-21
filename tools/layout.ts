@@ -26,10 +26,8 @@ import { extname, join, resolve } from 'node:path';
  * Signed-in screens are not covered: reaching them needs a session, and a
  * layout check that requires a seeded database is one nobody runs.
  *
- * The across-the-room scale is not swept here any more: it is reached only
- * through a media query this headless browser cannot satisfy (`pointer: none`
- * needs a real input device), so a second pass would have measured the laptop
- * scale twice and reported a pass it had not actually made.
+ * At 1280×720, also exercise the TV stylesheet. Headless Chrome has a
+ * pointer, so activate the actual pointer:none rule inside the test frame.
  */
 const ROUTES = [
   '/',
@@ -127,9 +125,55 @@ const WIDTHS = ${JSON.stringify(WIDTHS)};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const f = document.getElementById('f');
 
+// At 720p the game should fill the screen, leaving the description below it.
+function checkActivity(route, doc) {
+  const stage = doc.querySelector('.tv.activity');
+  const body = stage?.querySelector('main.activity-body');
+  const about = doc.querySelector('.activity-about');
+  if (!body || !about || stage.contains(about) || about.getBoundingClientRect().top < 719)
+    return 'About must follow the game below the fold';
+  if (stage.clientHeight !== 720 || body.clientHeight < 540)
+    return 'stage/body height ' + stage.clientHeight + '/' + body.clientHeight;
+
+  const targets = {
+    '/try/numbers': { '.big-sum': 1, '.answer': 4 },
+    '/try/echo': { '.echo-pad': 4 },
+    '/try/spell': { '.letter-key': 3 },
+    '/try/paint': { 'canvas': 1, '.paint-tools .row button': 2 },
+    '/try/writer': { 'textarea': 1 },
+  }[route];
+  if (!targets) return;
+
+  if (route === '/try/paint') {
+    const canvas = body.querySelector('canvas');
+    for (const colour of ['Orange', 'Blue', 'Brown']) {
+      const swatch = body.querySelector('[aria-label="' + colour + '"]');
+      if (!swatch || !canvas) return 'Paint missing controls';
+      swatch.focus();
+      swatch.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      if (doc.activeElement !== canvas || !(body.querySelector('.paint-cursor')?.offsetWidth >= 24))
+        return 'Paint cursor from ' + colour;
+    }
+    const chips = body.querySelectorAll('.swatch span');
+    if (chips.length !== 10 || [...chips].some(chip => chip.offsetWidth !== 24 || chip.offsetHeight !== 24))
+      return 'missing or collapsed swatch';
+  }
+  if (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1)
+    return 'inner scroll by ' + (body.scrollWidth - body.clientWidth) + 'x' + (body.scrollHeight - body.clientHeight);
+  for (const [selector, count] of Object.entries(targets)) {
+    const elements = body.querySelectorAll(selector);
+    if (elements.length !== count) return 'expected ' + count + ' ' + selector;
+    for (const el of elements) {
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height || rect.top < body.getBoundingClientRect().top - 1 || rect.bottom > 721)
+        return selector + ' outside stage';
+    }
+  }
+}
+
 async function check(route, width) {
   f.style.width = width + 'px';
-  f.style.height = Math.round(width * 0.66) + 'px';
+  f.style.height = (width === 1280 ? 720 : Math.round(width * 0.66)) + 'px';
   await new Promise((done) => {
     f.addEventListener('load', done, { once: true });
     f.src = route + '?_=' + width;
@@ -143,6 +187,63 @@ async function check(route, width) {
   doc.head.appendChild(hide);
   await wait(40);
 
+  let issue;
+  if (width === 1280 && route.startsWith('/try/')) {
+    if (route === '/try/echo') {
+      doc.querySelector('.board-overlay button')?.click();
+      await wait(20);
+    }
+    issue = checkActivity(route, doc);
+    if (!issue) {
+      const tv = [...doc.styleSheets].flatMap(sheet => [...sheet.cssRules])
+        .find(rule => rule.media?.mediaText.includes('(pointer: none)'));
+      if (!tv) issue = 'missing TV scale';
+      else {
+        tv.media.mediaText = 'all';
+        const tvIssue = checkActivity(route, doc);
+        if (tvIssue) issue = 'TV scale: ' + tvIssue;
+      }
+    }
+  }
+  if (width === 1280 && route === '/') {
+    const skip = doc.querySelector('.skip');
+    skip.focus();
+    if (skip.getBoundingClientRect().left < doc.querySelector('.wordmark img').getBoundingClientRect().right)
+      issue = 'skip link covers logo';
+    const checkbox = doc.querySelector('#how input[type=checkbox]');
+    if (checkbox.offsetWidth < 20 || checkbox.offsetHeight < 20) issue = 'small sample checkbox';
+    const cards = [...doc.querySelectorAll('.plans article')];
+    if (new Set(cards.map(card => card.lastElementChild.getBoundingClientRect().bottom)).size !== 1)
+      issue = 'misaligned plan actions';
+    const frame = doc.querySelector('.tv-frame');
+    const before = frame.getBoundingClientRect();
+    for (const pick of doc.querySelectorAll('.quick .answers button')) {
+      pick.click();
+      await wait(10);
+      const after = frame.getBoundingClientRect();
+      if (before.top !== after.top || before.height !== after.height) issue = 'quick round moved';
+    }
+    for (const hash of ['#how', '#safety']) {
+      doc.querySelector('header a[href="' + hash + '"]').click();
+      await wait(50);
+      const top = doc.querySelector(hash).getBoundingClientRect().top;
+      if (top < 0 || top > 100) issue = 'missed ' + hash + ' at ' + top;
+    }
+  }
+  if (width === 1280 && route === '/try/paint') {
+    doc.querySelector('.activity-bar .row button').click();
+    await wait(20);
+    const dialog = doc.querySelector('[role=dialog]');
+    dialog?.querySelector('.sheet-actions button')?.click();
+    await wait(20);
+    if (!dialog || dialog.offsetHeight > 688 || !dialog.textContent.includes('Copy the words'))
+      issue = 'sharing dialog sizing or actions';
+    else {
+      dialog.scrollTop = dialog.scrollHeight;
+      if (dialog.querySelector('.sheet-actions p:last-child').getBoundingClientRect().bottom > 704)
+        issue = 'privacy note unreachable';
+    }
+  }
   const limit = win.innerWidth;
   const over = doc.documentElement.scrollWidth - limit;
   let culprit = null;
@@ -159,7 +260,15 @@ async function check(route, width) {
       }
     }
   }
-  return { route, width, over: Math.round(over), culprit };
+  if (width === 1280 && (route === '/about' || route === '/contact')) {
+    const hash = route === '/about' ? '#how' : '#safety';
+    const menu = route === '/about' ? 'header' : 'footer';
+    doc.querySelector(menu + ' a[href="/' + hash + '"]').click();
+    await wait(250);
+    const top = f.contentDocument.querySelector(hash)?.getBoundingClientRect().top;
+    if (!(top >= 0 && top < 100)) issue = 'missed ' + hash + ' at ' + top;
+  }
+  return { route, width, issue, over: Math.round(over), culprit };
 }
 
 (async () => {
@@ -209,6 +318,7 @@ interface Result {
   route: string;
   width: number;
   over: number;
+  issue?: string;
   culprit: { right: number; width: number; id: string } | null;
 }
 
@@ -221,7 +331,7 @@ const results: Result[] = JSON.parse(
   match[1]!.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
 );
 
-const failures = results.filter((r) => r.over > TOLERANCE);
+const failures = results.filter((r) => r.issue || r.over > TOLERANCE);
 console.log(
   `${results.length} checks — ${ROUTES.length} routes × ${WIDTHS.length} widths\n`,
 );
@@ -229,13 +339,16 @@ if (failures.length === 0) {
   console.log(
     'Nothing overflows. Every public route fits every width from 320 to 2560.',
   );
+  console.log('720p activity stages and controls fit.');
   process.exit(0);
 }
 for (const f of failures) {
+  if (f.issue) console.log(f.route, f.issue);
+  if (f.over <= TOLERANCE) continue;
   console.log(
     `  ${f.route.padEnd(14)} ${String(f.width).padStart(5)}px +${f.over}px  ${f.culprit?.id ?? '(unknown)'} ` +
       `(${f.culprit?.width}px wide, right edge at ${f.culprit?.right})`,
   );
 }
-console.log(`\n${failures.length} of ${results.length} checks overflow.`);
+console.log(`\n${failures.length} of ${results.length} checks failed.`);
 process.exit(1);

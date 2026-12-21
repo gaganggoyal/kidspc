@@ -43,6 +43,7 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
   const key = draftKey('paint', activity);
   const draft = useDraft(key);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const selectedSwatch = useRef<HTMLButtonElement>(null);
   const drawing = useRef(false);
   const strokes = useRef(0);
   const sized = useRef(false);
@@ -196,7 +197,11 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
     if (dx || dy) {
       const x = point.x + dx,
         y = point.y + dy;
-      if (x < 0 || x > 100 || y < 0 || y > 100) return;
+      if (x < 0 || x > 100 || y < 0 || y > 100) {
+        e.preventDefault();
+        selectedSwatch.current?.focus();
+        return;
+      }
       e.preventDefault();
       setPoint({ x, y });
     } else if (e.key === 'Enter' || e.key === ' ') {
@@ -239,12 +244,21 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
           {COLOURS.map((c, i) => (
             <button
               key={c}
+              ref={colour === c ? selectedSwatch : null}
               className="swatch"
               aria-label={NAMES[i]}
               aria-pressed={colour === c}
               onClick={() => setColour(c)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowRight') return;
+                const button = event.currentTarget;
+                const next = button.nextElementSibling as HTMLElement | null;
+                if (next && next.offsetTop === button.offsetTop) return;
+                event.preventDefault();
+                canvasRef.current?.focus();
+              }}
             >
-              <span style={{ background: c }} />
+              <span className={c === '#ffffff' ? 'white' : undefined} style={{ background: c }} />
               {NAMES[i]}
             </button>
           ))}
@@ -290,13 +304,13 @@ export function PaintCanvas({ activity }: { activity: ActivityApi }) {
           aria-label="Drawing area"
         />
         <i
+          className="paint-cursor"
           aria-hidden="true"
           style={{
             left: point.x + '%',
             top: point.y + '%',
-            background: colour,
-            width: size,
-            height: size,
+            width: Math.max(24, size),
+            height: Math.max(24, size),
           }}
         />
       </div>

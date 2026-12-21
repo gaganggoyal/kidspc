@@ -35,7 +35,7 @@ export function useChapterStage(
     });
     for (const node of chapters()) chapterObserver.observe(node);
 
-    const steps = () => [...el.querySelectorAll<HTMLElement>('#how .guide-step')];
+    const steps = () => [...el.querySelectorAll<HTMLElement>('#setup .guide-step')];
     const markStep = (entries: IntersectionObserverEntry[]) => {
       if (reduce.matches) return;
       const visible = entries

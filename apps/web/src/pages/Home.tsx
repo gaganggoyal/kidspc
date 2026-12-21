@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useSpatialNavigation } from '../tv';
 import { ChapterRail, HomeChapters } from './home/chapters';
 import { useChapterStage } from './home/observe';
@@ -9,6 +10,12 @@ export function Home() {
   const bar = useRef<HTMLDivElement>(null);
   const chapter = useChapterStage(root, bar);
   useSpatialNavigation();
+  const { hash } = useLocation();
+  useEffect(() => {
+    // React replaces the prerendered sections after the browser follows the fragment.
+    if (hash === '#how' || hash === '#safety')
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
   return (
     <div className="home" ref={root}>
       <div className="chapter-progress" ref={bar} aria-hidden="true" />

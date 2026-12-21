@@ -109,6 +109,25 @@
 .quick {
   text-align: center;
 }
+.quick [role='status'] {
+  min-height: 3em;
+}
+.hero .quick .row {
+  justify-content: center;
+  margin: 0;
+}
+.quick .answers .wrong,
+.quick .answers .correct {
+  opacity: 1;
+  color: white;
+  border-color: currentColor;
+}
+.quick .answers .wrong {
+  background: #b42324;
+}
+.quick .answers .correct {
+  background: #147343;
+}
 .quick .answers,
 .picks {
   display: grid;
@@ -131,8 +150,30 @@
   cursor: pointer;
   font-weight: 700;
 }
+.home .chapter-hero .hero-copy a:not(.btn),
+.home [data-ch='01'] a,
+.home #how a {
+  color: var(--accent);
+}
+.home #how input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.home .plans {
+  align-items: stretch;
+}
+.home .plans .card > :last-child {
+  margin-top: auto;
+}
 .home .plans .card {
   min-width: 0;
+}
+@media (max-width: 380px) {
+  .quick [role='status'] {
+    min-height: 4.5em;
+  }
 }
 @media (max-width: 700px) {
   .home .chapter-hero {
