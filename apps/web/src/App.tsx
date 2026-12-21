@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CATALOG } from '@kidpc/shared';
 import { getTokens, onTokenChange, tryRefresh } from './api';
+import { NotFound } from './pages/NotFound';
 import { Home } from './pages/Home';
 import { TryIt } from './pages/TryIt';
 import { About } from './pages/About';
@@ -102,6 +103,9 @@ export function AppRoutes() {
   return (
     <>
       <RouteMeta />
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -124,23 +128,53 @@ export function AppRoutes() {
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/refunds" element={<Refunds />} />
           <Route path="/delivery" element={<Delivery />} />
-          <Route path="/signin" element={<SignIn />} />
+          <Route
+            path="/signin"
+            element={
+              <main id="content" tabIndex={-1}>
+                <SignIn />
+              </main>
+            }
+          />
           {/*
           Recovery. Public, because somebody who cannot sign in is by
           definition not signed in, and `/reset` is the address printed in the
           email -- so it is the one route here whose path is a promise to a
           message already sitting in somebody's inbox.
         */}
-          <Route path="/forgot" element={<Forgot />} />
-          <Route path="/reset" element={<ResetPassword />} />
+          <Route
+            path="/forgot"
+            element={
+              <main id="content" tabIndex={-1}>
+                <Forgot />
+              </main>
+            }
+          />
+          <Route
+            path="/reset"
+            element={
+              <main id="content" tabIndex={-1}>
+                <ResetPassword />
+              </main>
+            }
+          />
           {/* Where the button in a sign-up or sign-in letter lands. Also a
             promise to a message already in somebody's inbox. */}
-          <Route path="/verify" element={<Verify />} />
+          <Route
+            path="/verify"
+            element={
+              <main id="content" tabIndex={-1}>
+                <Verify />
+              </main>
+            }
+          />
           <Route
             path="/household"
             element={
               <RequireGuardian>
-                <Household />
+                <main id="content" tabIndex={-1}>
+                  <Household />
+                </main>
               </RequireGuardian>
             }
           />
@@ -148,7 +182,9 @@ export function AppRoutes() {
             path="/parent"
             element={
               <RequireGuardian>
-                <ParentDashboard />
+                <main id="content" tabIndex={-1}>
+                  <ParentDashboard />
+                </main>
               </RequireGuardian>
             }
           />
@@ -181,7 +217,7 @@ export function AppRoutes() {
               }
             />
           ))}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </>

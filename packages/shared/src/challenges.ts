@@ -142,8 +142,7 @@ export const CHALLENGES: readonly Challenge[] = [
   {
     id: 'cat-outside',
     title: 'Why the cat stays out',
-    prompt:
-      'Write a story whose last line is "and that is why the cat will not come inside."',
+    prompt: 'Write a story whose last line is "and that is why the cat will not come inside."',
     appId: 'writer',
     grownUp: 'Working backwards from an ending, which is how most plots are actually built.',
   },
@@ -274,10 +273,7 @@ export function weekWindow(
 }
 
 /** This week's prompt. Pure, deterministic, and identical for every household. */
-export function challengeForWeek(
-  at: Date,
-  timeZone: string = DEFAULT_TIMEZONE,
-): Challenge {
+export function challengeForWeek(at: Date, timeZone: string = DEFAULT_TIMEZONE): Challenge {
   const n = CHALLENGES.length;
   const index = ((weekIndex(at, timeZone) % n) + n) % n;
   return CHALLENGES[index]!;
@@ -297,4 +293,9 @@ export function challengeWeekKey(at: Date, timeZone: string = DEFAULT_TIMEZONE):
   const year = thursday.getUTCFullYear();
   const week = Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / 86_400_000 / 7) + 1;
   return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/** weekWindow uses UTC midnight as a calendar label. Monday starts 5h30 earlier in India. */
+export function nextChallengeAt(at: Date): number {
+  return weekWindow(at, 'Asia/Kolkata').start.getTime() + 7 * 86400000 - 330 * 60000;
 }

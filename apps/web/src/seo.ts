@@ -11,6 +11,7 @@ import {
   localApps,
 } from '@kidpc/shared';
 import { EXPLAINER } from './explainer';
+import { inputs } from './pages/AppTile';
 import { faqs } from './faq';
 
 /**
@@ -28,6 +29,7 @@ export const SITE_URL =
 export const OG_IMAGE = '/og.png';
 
 export interface PageMeta {
+  image?: string;
   path: string;
   title: string;
   description: string;
@@ -165,10 +167,9 @@ function activity(id: string): PageMeta | null {
   const minAge = AGE_BAND_SPECS[app.minBand].minAge;
   return {
     path: `/try/${app.id}`,
-    title: `${app.name} for Kids — Free, Plays with a TV Remote${SUFFIX}`,
-    description:
-      `${app.tagline} Free for ages ${minAge}+ in your browser — on a smart TV with the remote, ` +
-      'or on a phone, tablet or laptop. No sign-up, no ads.',
+    image: `/og/${app.id}.png`,
+    title: `${app.name} for Kids — Free ${SUFFIX}`,
+    description: `${app.tagline} Free for ages ${minAge}+. ${inputs(app.id)}. No account, ads or chat.`,
     index: true,
     priority: 0.7,
     changefreq: 'monthly',
@@ -263,7 +264,11 @@ export function metaFor(pathname: string): PageMeta {
   if (known) return { path, ...known };
   return {
     path,
-    title: PRIVATE_TITLES[path] ? `${PRIVATE_TITLES[path]}${SUFFIX}` : PRODUCT_NAME,
+    title: PRIVATE_TITLES[path]
+      ? `${PRIVATE_TITLES[path]}${SUFFIX}`
+      : path.startsWith('/play/') || path.startsWith('/kid/session/')
+        ? PRODUCT_NAME
+        : '404 · Page not found',
     description: home().description,
     index: false,
   };
@@ -304,14 +309,14 @@ export function headTags(meta: PageMeta): string {
       `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
       `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
       `<meta property="og:url" content="${url}" />`,
-      `<meta property="og:image" content="${SITE_URL}${OG_IMAGE}" />`,
+      `<meta property="og:image" content="${SITE_URL}${meta.image ?? OG_IMAGE}" />`,
       `<meta property="og:image:width" content="1200" />`,
       `<meta property="og:image:height" content="630" />`,
-      `<meta property="og:image:alt" content="${escapeHtml(`${PRODUCT_NAME} on a TV`)}" />`,
+      `<meta property="og:image:alt" content="${escapeHtml(meta.title)}" />`,
       `<meta name="twitter:card" content="summary_large_image" />`,
       `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
       `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
-      `<meta name="twitter:image" content="${SITE_URL}${OG_IMAGE}" />`,
+      `<meta name="twitter:image" content="${SITE_URL}${meta.image ?? OG_IMAGE}" />`,
     );
     if (meta.video) {
       tags.push(
@@ -360,6 +365,18 @@ export function RouteMeta() {
     const meta = metaFor(pathname);
     const url = `${SITE_URL}${meta.path}`;
     document.title = meta.title;
+    const image = SITE_URL + (meta.image ?? OG_IMAGE);
+    for (const [name, value] of [
+      ['og:image', image],
+      ['og:image:alt', meta.title],
+      ['og:description', meta.description],
+      ['twitter:image', image],
+      ['twitter:title', meta.title],
+      ['twitter:description', meta.description],
+    ] as const) {
+      const key = name.startsWith('og:') ? 'property' : 'name';
+      setTag(`meta[${key}="${name}"]`, metaEl(key, name), 'content', value);
+    }
     setTag('meta[name="description"]', metaEl('name', 'description'), 'content', meta.description);
     setTag(
       'meta[name="robots"]',

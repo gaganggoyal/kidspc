@@ -1,5 +1,13 @@
 import { disposeGame } from './gameTime';
-import { createElement, lazy, Suspense, useEffect } from 'react';
+import {
+  createElement,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  Component,
+  type ReactNode,
+} from 'react';
 import type { ActivityApi } from './ActivityShell';
 
 /**
@@ -66,12 +74,52 @@ export function preloadGames(ids: readonly string[]): void {
   for (const id of ids) void LOADERS[id]?.[0]().catch(() => {});
 }
 
-/** A game in its slot, with a placeholder the size of a game while it loads. */
+class DownloadBoundary extends Component<{ children: ReactNode }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return createElement(
+      'div',
+      { role: 'alert' },
+      'The game could not open. Check your connection. ',
+      createElement(
+        'button',
+        { autoFocus: true, onClick: () => window.location.reload() },
+        'Try again',
+      ),
+    );
+  }
+}
+
+function Ready({ Game, activity }: { Game: Game; activity: ActivityApi }) {
+  useEffect(() => {
+    const root = document.querySelector('[data-focus-root]');
+    if (document.activeElement === document.body)
+      root
+        ?.querySelector<HTMLElement>('button:not(:disabled),input,textarea,[tabindex="0"]')
+        ?.focus();
+  }, []);
+  return createElement(Game, { activity });
+}
+
 export function GameSlot({ Game, activity }: { Game: Game; activity: ActivityApi }) {
-  useEffect(() => disposeGame, []);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    return disposeGame;
+  }, []);
+  const fallback = createElement(
+    'div',
+    { className: 'skeleton game-loading', role: 'status' },
+    'Loading activity…',
+  );
+  if (!mounted) return fallback;
   return createElement(
-    Suspense,
-    { fallback: createElement('div', { className: 'skeleton game-loading', 'aria-busy': true }) },
-    createElement(Game, { activity }),
+    DownloadBoundary,
+    null,
+    createElement(Suspense, { fallback }, createElement(Ready, { Game, activity })),
   );
 }

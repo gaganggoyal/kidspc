@@ -64,9 +64,7 @@ export function SiteFooter() {
           <p className="small muted">
             A safe computer for your child, on the screen you already own.
           </p>
-          <p className="small muted">
-            {FOUNDERS.map((f) => `${f.name}, ${f.role}`).join(' · ')}
-          </p>
+          <p className="small muted">{FOUNDERS.map((f) => `${f.name}, ${f.role}`).join(' · ')}</p>
         </div>
 
         <nav aria-label="Product">
@@ -123,7 +121,7 @@ export function Prose({
   return (
     <div className="home">
       <SiteHeader />
-      <main className="prose">
+      <main id="content" tabIndex={-1} className="prose">
         <h1>{title}</h1>
         {lede && <p className="lede">{lede}</p>}
         {updated && <p className="small muted prose-updated">Last updated {updated}</p>}

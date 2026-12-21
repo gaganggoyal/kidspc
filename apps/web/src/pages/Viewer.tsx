@@ -111,7 +111,7 @@ export function Viewer() {
 
   if (ending)
     return (
-      <main className="page">
+      <main id="content" tabIndex={-1} className="page">
         <h1>{ending}</h1>
         <button onClick={() => leave()}>Back to my apps</button>
       </main>

@@ -21,3 +21,6 @@ export function render(url: string): string {
 
 export { headTags, metaFor, publicPages, SITE_URL } from './seo';
 export { EXPLAINER } from './explainer';
+
+export { samples } from './play/about';
+export { CATALOG, localApps } from '@kidpc/shared';

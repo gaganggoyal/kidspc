@@ -3649,7 +3649,7 @@ input.code-input {
 }
 
 /* Keep both edges of the ring inside clipped tiles and scrolling sheets. */
-html body :focus-visible,html[data-input="key"] body :focus {
+html body :focus-visible, html[data-input="key"] body :focus:not(main) {
   outline: 4px solid #102244 !important;
   outline-offset: -4px !important;
   box-shadow: inset 0 0 0 7px white !important;
@@ -3663,3 +3663,8 @@ html body :focus-visible,html[data-input="key"] body :focus {
 .swatch span {width:80%;height:.65em;border-radius:8px;border:1px solid #666}
 .paint-tools .chip {padding:8px}
 @media(max-width:760px){.paint-surface{order:-1}}
+
+.skip {position:fixed;left:1rem;top:1rem;z-index:1000;background:var(--surface);padding:14px;transform:translateY(-180%)}
+.skip:focus {transform:none}
+.arcade-hero .hero-card {min-height:19rem}
+@media(max-width:600px){.arcade-hero .hero-card{min-height:25rem}}

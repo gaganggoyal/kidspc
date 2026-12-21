@@ -221,7 +221,7 @@ export function Launcher() {
           the shelves. The header above it -- including "Not me" -- is one
           deliberate press up, never the first thing OK does.
         */}
-        <main className="stack launcher" data-focus-root>
+        <main id="content" tabIndex={-1} className="stack launcher" data-focus-root>
           {/*
             The big card at the top: carry on with what was open, or else this
             week's prompt -- and the prompt only when this child is actually

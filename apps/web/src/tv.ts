@@ -19,7 +19,7 @@ import { useEffect } from 'react';
  * the snake with the button meant to replace the remote.
  */
 const FOCUSABLE =
-  'summary,textarea,button:not(:disabled):not([tabindex="-1"]), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'summary,textarea,button:not(:disabled):not([tabindex="-1"]), [href]:not(.skip), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /**
  * The first control a remote should land on: the first rendered one inside
@@ -146,8 +146,9 @@ export function useSpatialNavigation(enabled = true): void {
  * and -- on the older browsers -- no visible focus ring either, the first press
  * of OK took them straight back out of the thing they had just opened.
  */
-export function useAutoFocusFirst(deps: unknown[] = []): void {
+export function useAutoFocusFirst(deps: unknown[] = [], enabled = true): void {
   useEffect(() => {
+    if (!enabled) return;
     const first = firstControl();
     // Only claim focus if nothing already has it, so we never yank the cursor
     // out from under someone mid-interaction.

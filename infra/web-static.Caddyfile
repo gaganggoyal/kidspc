@@ -33,11 +33,13 @@
 	@vtt path *.vtt
 	header @vtt Content-Type "text/vtt; charset=utf-8"
 
-	# Public pages are written out as HTML by the build (about/index.html and
-	# so on), so a search engine and a slow TV both get the content before any
-	# script runs. Anything else is a client route -- sign-in, the signed-in
-	# app -- and gets app.html, the empty shell, so a parent opening their
-	# dashboard never sees the home page flash up first.
-	try_files {path} {path}/index.html /app.html
+	# Preserve client-only links. Valid /play routes get a shell at build time.
+	@client path_regexp ^/((signin|forgot|reset|verify|household|parent|kid)|kid/session/[a-zA-Z0-9_-]+)/?$
+	rewrite @client /app.html
+	try_files {path}/index.html {path}
 	file_server
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server
+	}
 }

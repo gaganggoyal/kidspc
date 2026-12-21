@@ -82,16 +82,7 @@ export function ActivityShell({
    * keep their arrow keys for the caret.
    */
   useSpatialNavigation();
-
-  /*
-   * Land somewhere on entry.
-   *
-   * Only claims focus when nothing has it, and child effects run before parent
-   * ones, so an activity that focuses its own control still wins. This is for
-   * the ones that do not -- Paint, Piano, Block Puzzles -- where a remote
-   * otherwise arrived at a screen with no focus at all and nothing to move from.
-   */
-  useAutoFocusFirst([appId]);
+  useAutoFocusFirst([ending], Boolean(ending));
 
   /*
    * One object for the life of the mount.
@@ -156,7 +147,7 @@ export function ActivityShell({
         </span>
       </header>
 
-      <main className="activity-body" data-focus-root>
+      <main id="content" tabIndex={-1} className="activity-body" data-focus-root>
         {ending ? (
           <div className="stack" style={{ textAlign: 'center', maxWidth: '30ch', margin: 'auto' }}>
             <h2>{ending}</h2>

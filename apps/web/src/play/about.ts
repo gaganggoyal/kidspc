@@ -26,3 +26,26 @@ export const BUILDS: Record<string, string> = {
   merge: 'Planning and number sense: doubling tiles all the way to 2048.',
   code: 'Real HTML, CSS and JavaScript, with a live preview beside the code.',
 };
+
+// Plain catalogue examples. Also used by the build for share previews.
+export const samples: Record<string, [task: string, related: string]> = {
+  paint: ['Draw a garden with three flowers.', 'writer'],
+  typing: ['Type each word without a slip.', 'spell'],
+  blocks: ['Guide the robot to the goal.', 'code'],
+  numbers: ['What is 7 + 5?', 'tables'],
+  memory: ['Find two matching cards.', 'echo'],
+  spell: ['Put C, T and A in order to spell cat.', 'typing'],
+  piano: ['Play Sa, Re, Ga and back.', 'echo'],
+  snake: ['Collect three apples.', 'maze'],
+  tictactoe: ['Make a diagonal line of three.', 'fourrow'],
+  fourrow: ['Connect four counters in a row.', 'tictactoe'],
+  echo: ['Repeat a four-colour sequence.', 'memory'],
+  maze: ['Find a route to the exit.', 'blocks'],
+  slide: ['Move the numbers into order.', 'merge'],
+  bricks: ['Bounce the ball into a corner.', 'snake'],
+  writer: ['Write a story about a flying bicycle.', 'paint'],
+  tables: ['How much is 6 × 7?', 'numbers'],
+  india: ['What is the capital of Kerala?', 'memory'],
+  merge: ['Combine two eights to make 16.', 'slide'],
+  code: ['Change the heading and press Run.', 'blocks'],
+};

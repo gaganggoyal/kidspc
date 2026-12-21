@@ -1,3 +1,4 @@
+import { preview, verifyHtml } from './public-pages.mjs';
 /**
  * Writes every public page out as HTML, plus sitemap.xml and robots.txt.
  *
@@ -33,22 +34,41 @@ const write = async (relative, text) => {
 };
 
 // The shell for everything that is not prerendered.
-await write(
-  'app.html',
-  template.replace(HEAD, ssr.headTags(ssr.metaFor('/signin')).replace(/<title>.*<\/title>/, '<title>Online Kids PC</title>')),
+const shell = template.replace(
+  HEAD,
+  ssr
+    .headTags(ssr.metaFor('/signin'))
+    .replace(/<title>.*<\/title>/, '<title>Online Kids PC</title>'),
 );
+await write('app.html', shell);
+await write(
+  '404.html',
+  shell
+    .replace('<title>Online Kids PC</title>', '<title>404 · Page not found</title>')
+    .replace(ROOT, `<div id="root">${ssr.render('/404')}</div>`),
+);
+for (const app of ssr.localApps(ssr.CATALOG)) {
+  await write(app.launch.route.slice(1) + '/index.html', shell);
+  await write('og/' + app.id + '.png', preview(app.name, ssr.samples[app.id][0]));
+}
 
 const pages = ssr.publicPages();
 for (const page of pages) {
   const body = ssr.render(page.path);
-  const html = template.replace(HEAD, ssr.headTags(page)).replace(ROOT, `<div id="root">${body}</div>`);
+  const html = template
+    .replace(HEAD, ssr.headTags(page))
+    .replace(ROOT, `<div id="root">${body}</div>`);
   await write(page.path === '/' ? 'index.html' : `${page.path.slice(1)}/index.html`, html);
 }
 
 // ---- sitemap.xml, with the explainer video on the pages that carry it ----
 const today = new Date().toISOString().slice(0, 10);
 const esc = (s) =>
-  String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 const site = ssr.SITE_URL;
 const video = ssr.EXPLAINER;
 const urls = pages.map((page) => {
@@ -108,3 +128,5 @@ await write(
 );
 
 console.log(`prerendered ${pages.length} pages, sitemap.xml and robots.txt`);
+
+await verifyHtml(fileURLToPath(dist));

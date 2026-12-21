@@ -1,6 +1,14 @@
-import { useEffect } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import { AGE_BAND_SPECS, CATALOG, challengeForWeek, findApp, localApps } from '@kidpc/shared';
+import { NotFound } from './NotFound';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AGE_BAND_SPECS,
+  CATALOG,
+  challengeForWeek,
+  nextChallengeAt,
+  findApp,
+  localApps,
+} from '@kidpc/shared';
 import { paths } from '../play/paths';
 import { DemoShell } from '../play/DemoShell';
 import { GAMES, GameSlot } from '../play/games';
@@ -31,7 +39,24 @@ import { SiteFooter, SiteHeader } from './SiteChrome';
  */
 export function TryIt() {
   const { appId } = useParams();
-  const challenge = challengeForWeek(new Date());
+  // Build and first client render agree, including across an IST week change.
+  const [challenge, setChallenge] = useState<ReturnType<typeof challengeForWeek>>();
+  useEffect(() => {
+    if (appId) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      const now = new Date();
+      setChallenge(challengeForWeek(now));
+      timer = setTimeout(refresh, Math.max(1, nextChallengeAt(now) - Date.now()));
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [appId]);
   const activities = localApps(CATALOG);
 
   /*
@@ -54,7 +79,7 @@ export function TryIt() {
   if (appId) {
     const app = findApp(appId);
     const Game = app ? GAMES[app.id] : undefined;
-    if (!app || !Game) return <Navigate to="/try" replace />;
+    if (!app || !Game) return <NotFound />;
     return (
       <DemoShell key={app.id} appId={app.id} title={app.name}>
         {(activity) => <GameSlot Game={Game} activity={activity} />}
@@ -62,13 +87,13 @@ export function TryIt() {
     );
   }
 
-  const challengeApp = findApp(challenge.appId);
+  const challengeApp = challenge && findApp(challenge.appId);
 
   return (
     <div className="home stage arcade-page">
       <SiteHeader />
 
-      <main data-focus-root>
+      <main id="content" tabIndex={-1} data-focus-root>
         <section className="home-section try-head">
           <h1>The arcade</h1>
           <p className="lede">
@@ -81,8 +106,8 @@ export function TryIt() {
           </p>
         </section>
 
-        {challengeApp && (
-          <section className="home-section arcade-hero">
+        <section className="home-section arcade-hero">
+          {challenge && challengeApp ? (
             <div className="hero-card" style={tileStyle(challengeApp.id)}>
               <div className="hero-copy">
                 <span className="hero-eyebrow">This week&apos;s challenge</span>
@@ -97,8 +122,12 @@ export function TryIt() {
                 {glyphFor(challengeApp)}
               </span>
             </div>
-          </section>
-        )}
+          ) : (
+            <div className="hero-card" aria-busy="true">
+              This week’s challenge
+            </div>
+          )}
+        </section>
 
         <section className="home-section">
           <h2>Starter learning paths</h2>

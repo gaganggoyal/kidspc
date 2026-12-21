@@ -8,7 +8,7 @@ import { useAutoFocusFirst, useBackKey, useSpatialNavigation } from '../tv';
 import { SoundToggle } from './kit';
 import { ShowAGrownUp } from '../pages/ShowAGrownUp';
 import { inputs } from '../pages/AppTile';
-import { BUILDS } from './about';
+import { BUILDS, samples } from './about';
 
 /**
  * The frame the public preview runs inside.
@@ -49,7 +49,7 @@ export function DemoShell({
       (p.first === appId || (p.next === appId && state.completed === p.first)),
   );
   const [complete, setComplete] = useState(false);
-  useAutoFocusFirst([complete]);
+  useAutoFocusFirst([complete], complete);
   const [inviting, setInviting] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [showing, setShowing] = useState(false);
@@ -80,16 +80,6 @@ export function DemoShell({
    * keep their arrow keys for the caret.
    */
   useSpatialNavigation();
-
-  /*
-   * Land somewhere on entry.
-   *
-   * Only claims focus when nothing has it, and child effects run before parent
-   * ones, so an activity that focuses its own control still wins. This is for
-   * the ones that do not -- Paint, Piano, Block Puzzles -- where a remote
-   * otherwise arrived at a screen with no focus at all and nothing to move from.
-   */
-  useAutoFocusFirst([appId]);
 
   // Stable for the life of the mount, for the reason ActivityShell's is: the
   // games treat this as a dependency, and a new object each render makes their
@@ -130,7 +120,7 @@ export function DemoShell({
       </header>
 
       {path && !complete && <div className="notice small">{path.task}</div>}
-      <main className="activity-body" data-focus-root>
+      <main id="content" tabIndex={-1} className="activity-body" data-focus-root>
         {complete && path ? (
           <section className="card stack" role="status">
             {appId === path.first ? (
@@ -193,11 +183,13 @@ export function DemoShell({
 function AboutActivity({ appId }: { appId: string }) {
   const app = findApp(appId);
   if (!app) return null;
+  const [task, related] = samples[appId]!;
   const band = AGE_BAND_SPECS[app.minBand];
   return (
     <section className="activity-about no-print" aria-labelledby="about-activity">
       <h2 id="about-activity">About {app.name}</h2>
       <p className="lede">{app.tagline}</p>
+      <p>Try this · {task}</p>
       <ul>
         {BUILDS[app.id] && (
           <li>
@@ -216,6 +208,7 @@ function AboutActivity({ appId }: { appId: string }) {
         </li>
       </ul>
       <p className="row">
+        <Link to={'/try/' + related}>Next · {findApp(related)?.name}</Link>
         <Link to="/try">More free games</Link>
         <Link to="/">How Online Kids PC works</Link>
       </p>
